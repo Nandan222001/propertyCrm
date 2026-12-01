@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, KeyRound, LayoutDashboard, LogOut, ShoppingCart, X } from 'lucide-react';
 import { PAGE_ICON } from '../../constants/navigation';
+import { isAdmin } from '../../utils/permissions';
 
 /** These pages share one "Sales" menu with a flyout instead of three separate items. */
 const SALES_GROUP = ['Direct Sale', 'Team Sale', 'Sale Payments'];
@@ -98,9 +99,11 @@ export function Sidebar({
                 {p[0]}<small>{p[1]}</small>
               </button>
             ))}
-            <button className="workspace-menu-manage" onClick={() => { setPickerOpen(false); onNavigate('Projects & plots'); }}>
-              Manage projects →
-            </button>
+            {isAdmin(role) && (
+              <button className="workspace-menu-manage" onClick={() => { setPickerOpen(false); onNavigate('Projects & plots'); }}>
+                Manage projects →
+              </button>
+            )}
           </div>
         )}
         </div>

@@ -125,7 +125,8 @@ export function CustomerProfile({
     window.addEventListener('erp:applications-changed', load);
     return () => { live = false; window.removeEventListener('erp:applications-changed', load); };
   }, [customer.id]);
-  const feesPaid = applications.reduce((s, a) => s + Number(a.total || 0), 0);
+  const applicationFees = applications.reduce((s, a) => s + Number(a.application_fee || 0), 0);
+  const enrollmentFees = applications.reduce((s, a) => s + Number(a.enrollment_fee || 0), 0);
   // Two customers can share a name: match on the customer id whenever the live data carries it.
   const byId = typeof customer.id === 'number';
   const mine = bookings.filter(b => (byId && typeof b[11] === 'number' ? b[11] === customer.id : b[1] === customer.name) && b[7] !== 'Rejected');
@@ -155,12 +156,13 @@ export function CustomerProfile({
 
       {!portal && <CustomerDetailsView customer={customer} />}
 
-      <div className={`mini-stats ${applications.length ? 'five' : 'four'}`} style={{ marginTop: 14 }}>
+      <div className={`mini-stats ${applications.length ? 'six' : 'four'}`} style={{ marginTop: 14 }}>
         <div className="mini-stat"><small>PLOTS OWNED / BOOKED</small><b>{mine.length}</b></div>
         <div className="mini-stat"><small>TOTAL VALUE</small><b>₹{fmtINR(total)}</b></div>
+        {applications.length > 0 && <div className="mini-stat"><small>APPLICATION FEES</small><b className="green-text">₹{fmtINR(applicationFees)}</b></div>}
+        {applications.length > 0 && <div className="mini-stat"><small>ENROLLMENT FEES</small><b className="green-text">₹{fmtINR(enrollmentFees)}</b></div>}
         <div className="mini-stat"><small>PAID</small><b className="green-text">₹{fmtINR(paid)}</b></div>
         <div className="mini-stat"><small>PENDING</small><b className="amber-text">₹{fmtINR(total - paid)}</b></div>
-        {applications.length > 0 && <div className="mini-stat"><small>APPLICATION + ENROLLMENT PAID</small><b className="green-text">₹{fmtINR(feesPaid)}</b></div>}
       </div>
 
       <h3 className="sheet-h">{portal ? 'My plots & registry status' : 'Plots & registry status'}</h3>

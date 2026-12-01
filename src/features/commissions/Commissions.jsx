@@ -9,6 +9,8 @@ import { RoleContextBanner } from '../../components/layout/RoleContextBanner';
 import { usePageLoading } from '../../hooks';
 import { pageCache } from '../../utils/pageCache';
 import { CommissionTeam } from './CommissionTeam';
+import { useEnrollmentFees } from '../../hooks/useEnrollmentFees';
+import { salesStats } from '../../utils/dashboardStats';
 
 /** One deal: the commission rows (one per customer payment) are rolled up into a single line. */
 export function groupDeals(rows, bookingByNo) {
@@ -23,13 +25,25 @@ export function groupDeals(rows, bookingByNo) {
     const booking = bookingByNo.get(first[8]);
     // A cancelled payment no longer counts: it stays in the list (marked) but not in the totals.
     const active = list.filter((r) => r[6] !== 'CANCELLED');
-    const received = active.reduce((t, r) => t + r[11], 0);
+    // One payment earns a commission row for the seller and for every upline, so the same money appears on several
+    // rows: count each payment (or enrollment application) once, not once per agent.
+    const seen = new Set();
+    const received = active.reduce((t, r) => {
+      const key = r[14] != null ? `p${r[14]}` : r[15] != null ? `a${r[15]}` : `r${r[7]}`;
+      if (seen.has(key)) return t;
+      seen.add(key);
+      return t + r[11];
+    }, 0);
+    // The commission still to come on the unpaid balance is each agent's rate on it, so add up the agents' rates.
+    const rateByAgent = new Map();
+    active.forEach((r) => { if (!rateByAgent.has(r[16] ?? r[0])) rateByAgent.set(r[16] ?? r[0], r[10]); });
+    const chainRate = [...rateByAgent.values()].reduce((t, x) => t + x, 0);
     const earned = active.reduce((t, r) => t + r[12], 0);
     const dealValue = booking ? parseAmt(booking[5]) : received;
     const statuses = [...new Set(active.map((r) => r[6]))];
     const status = !active.length ? 'CANCELLED' : statuses.length === 1 ? statuses[0] : (statuses.includes('PAID') ? 'PARTLY PAID' : 'PARTLY APPROVED');
     return {
-      key: first[8] ?? `manual-${first[7]}`, agent: first[0], project: first[1], plot: first[2], rate: first[10], via: first[13] || '',
+      key: first[8] ?? `manual-${first[7]}`, agent: first[0], project: first[1], plot: first[2], rate: first[10], chainRate, via: first[13] || '',
       dealValue, received, earned, remaining: Math.max(dealValue - received, 0), status, list,
       ids: (statusName) => list.filter((r) => r[6] === statusName).map((r) => r[7]),
     };
@@ -37,9 +51,9 @@ export function groupDeals(rows, bookingByNo) {
 }
 
 function CommissionSlip({ deal, close }) {
-  const { agent, via, project, plot, rate, dealValue, received, earned, remaining, status, list } = deal;
+  const { agent, via, project, plot, rate, chainRate, dealValue, received, earned, remaining, status, list } = deal;
   const pct = `${Number((rate * 100).toFixed(2))}%`;
-  const upcoming = remaining * rate;
+  const upcoming = remaining * chainRate;
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="modal">
@@ -95,6 +109,7 @@ export const toRow = (c, bookingById) => {
     `${Number((Number(c.rate) * 100).toFixed(2))}%`, fmtINR(c.gross_amount), STATUS_LABEL(c.status), c.id,
     c.booking_id ?? null, c.received_on || c.created_at || '', Number(c.rate), Number(c.deal_value), Number(c.gross_amount),
     c.is_override ? (c.source_agent_name || 'a sub-agent') : '',
+    c.payment_id ?? null, c.application_id ?? null, c.agent_id ?? null,
   ];
 };
 
@@ -124,11 +139,15 @@ export function Commissions({ search, notify, role, bookings = [], project = 'Al
   const bookingByNo = new Map(bookings.filter((b) => typeof b[10] === 'number').map((b) => [b[10], b]));
   const deals = groupDeals(data, bookingByNo);
   const counted = deals.filter((d) => d.status !== 'CANCELLED');
+  // Money received = what the bookings have been paid + the application and enrollment fees: the same figure as
+  // "Total collection" on the Overview (commission rows alone would miss the application fee and unassigned bookings).
+  const fees = useEnrollmentFees(project);
+  const received = salesStats(project === 'All projects' ? bookings : bookings.filter((b) => b[2] === project)).collected + fees.total;
   const stats = live
     ? [
       ['COMMISSION EARNED', rupees(counted.reduce((t, d) => t + d.earned, 0)), 'green-text'],
-      ['PAYMENTS RECEIVED', rupees(counted.reduce((t, d) => t + d.received, 0)), ''],
-      ['COMMISSION STILL TO COME', rupees(counted.reduce((t, d) => t + (d.remaining * d.rate), 0)), 'amber-text'],
+      ['PAYMENTS RECEIVED', rupees(received), ''],
+      ['COMMISSION STILL TO COME', rupees(counted.reduce((t, d) => t + (d.remaining * d.chainRate), 0)), 'amber-text'],
       ['DEALS', String(counted.length), ''],
     ]
     : [['COMMISSION EARNED', '—', ''], ['PAYMENTS RECEIVED', '—', ''], ['COMMISSION STILL TO COME', '—', ''], ['DEALS', '—', '']];

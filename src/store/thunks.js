@@ -827,7 +827,8 @@ const saveUserLive = (record) => async (dispatch, getState) => {
   const editing = getState().ui.userEdit || getState().ui.editRecord;
   const base = {
     name: record.name, phone: record.phone || undefined, title: record.title || undefined,
-    role: toApiRole(record.role), ...(record.agent_code ? { agent_code: record.agent_code.trim().toUpperCase() } : {}),
+    ...(record.role ? { role: toApiRole(record.role) } : {}),      // a locked role (customer login) is not sent
+    ...(record.agent_code ? { agent_code: record.agent_code.trim().toUpperCase() } : {}),
   };
   try {
     if (editing && typeof editing.id === 'number') {

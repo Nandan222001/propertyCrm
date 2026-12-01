@@ -61,11 +61,18 @@ export function RecordModal({ kind, close, save, context, initial, role }) {
             {fields.map(([n, label, type, placeholder]) => (
               <label key={n}>
                 {label}
-                {type === 'select' ? (
-                  <select name={n} defaultValue={initial?.[n] || placeholder[0]}>
-                    {placeholder.map(x => <option key={x} value={x}>{x}</option>)}
-                  </select>
-                ) : (
+                {type === 'select' ? (() => {
+                  // A role this form cannot assign (a customer's portal login, the platform owner) is shown as it is and
+                  // locked — otherwise the list would fall back to its first entry (ADMIN) and Save would promote them.
+                  const current = initial?.[n];
+                  const locked = kind === 'user' && n === 'role' && Boolean(current) && !placeholder.includes(current);
+                  const options = locked ? [current] : placeholder;
+                  return (
+                    <select name={n} defaultValue={current || placeholder[0]} disabled={locked}>
+                      {options.map(x => <option key={x} value={x}>{x}</option>)}
+                    </select>
+                  );
+                })() : (
                   <input
                     name={n}
                     type={type}
