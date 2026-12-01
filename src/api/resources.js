@@ -80,7 +80,7 @@ export const actions = {
 api.expenses.update = (id, body) => authedRequest(ENDPOINTS.expenses.item(id), { method: 'PUT', body });
 
 /** Audited status change; used to put a plot on (or release it from) company hold. */
-api.plots.setStatus = (id, status, reason) => authedRequest(`${ENDPOINTS.plots.list}/${id}/status`, { method: 'POST', body: { status, reason } });
+api.plots.setStatus = (id, status, reason, extra = {}) => authedRequest(`${ENDPOINTS.plots.list}/${id}/status`, { method: 'POST', body: { status, reason, ...extra } });
 
 api.plots.createBulk = (body) => authedRequest(`${ENDPOINTS.plots.list}/bulk`, { method: 'POST', body });
 

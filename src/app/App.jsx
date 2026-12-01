@@ -411,7 +411,7 @@ export function App() {
               onDeleteProject={(project) => dispatch(deleteProjectLive(project))}
               onDeletePlot={(plot) => dispatch(deletePlotLive(plot))}
               onEditPlot={(plot, changes) => dispatch(updatePlotLive(plot, changes))}
-              onSetPlotHold={(plot, hold) => dispatch(setPlotHoldLive(plot, hold))}
+              onSetPlotHold={(plot, hold, holdFor) => dispatch(setPlotHoldLive(plot, hold, holdFor))}
               onAddPlots={(body, count) => dispatch(addPlotsLive(body, count))}
               onBook={(plot) => dispatch(modalOpened({ modal: 'booking', preset: { project: plot[8], plot: plot[0] } }))}
             />

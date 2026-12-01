@@ -17,6 +17,7 @@ import { Mini } from '../../components/common/StatTile';
 import { ProjectModal } from './ProjectModal';
 import { PlotViewModal, ProjectViewModal } from './ProjectViews';
 import { EditPlotModal } from './EditPlotModal';
+import { HoldPlotModal } from './HoldPlotModal';
 import { AddPlotsModal } from './AddPlotsModal';
 import { PaymentPlansModal } from './PaymentPlansModal';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
@@ -26,11 +27,14 @@ export function Projects({ plots, search, project, filter, F, tab, TB, notify, p
   const [addingPlots, setAddingPlots] = useState(false);
   const [planFor, setPlanFor] = useState(null);
   const [editingPlot, setEditingPlot] = useState(null);
+  const [holdingPlot, setHoldingPlot] = useState(null);
   const [removing, setRemoving] = useState(null); // { kind: 'project' | 'plot', row }
   const [editing, setEditing] = useState(undefined); // undefined = closed, null = new, row = edit
   const [viewPlot, setViewPlot] = useState(null);
   const [plotOrder, setPlotOrder] = useState('asc'); // plot numbers: 1, 2, 10 … or 10, 2, 1
   const [viewProject, setViewProject] = useState(null);
+  const [facingFilter, setFacingFilter] = useState('All facings');
+  const [layoutFilter, setLayoutFilter] = useState('All layouts');
   const canManage = isAdmin(role) && Boolean(onSaveProject);
   const customerView = role === 'CUSTOMER';
   const canBook = canCreateBooking(role);
@@ -39,12 +43,20 @@ export function Projects({ plots, search, project, filter, F, tab, TB, notify, p
     const textMatch = p.join(' ').toLowerCase().includes(search.toLowerCase());
     const projectMatch = project === 'All projects' || p[8] === project;
     const statusMatch = filter === 'All status' || p[5] === filter.toUpperCase();
-    return textMatch && projectMatch && statusMatch;
+    const facingMatch = facingFilter === 'All facings' || p[3] === facingFilter;
+    const layoutMatch = layoutFilter === 'All layouts' || p[1] === layoutFilter;
+    return textMatch && projectMatch && statusMatch && facingMatch && layoutMatch;
   }).sort((a, b) => {
     // Natural order, so plot 2 comes before plot 10 (and "A-2" before "A-10").
     const byNumber = String(a[0]).localeCompare(String(b[0]), undefined, { numeric: true, sensitivity: 'base' });
     return plotOrder === 'desc' ? -byNumber : byNumber;
   });
+
+  // Filter choices come from the plots of the selected project, so only values that exist are offered.
+  const scoped = plots.filter(p => project === 'All projects' || p[8] === project);
+  const uniq = (i) => [...new Set(scoped.map(p => p[i]).filter(v => v && v !== '—'))].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
+  const facingOptions = uniq(3);
+  const layoutOptions = uniq(1);
 
   const holdPlot = async (plot, hold) => {
     const problem = await onSetPlotHold(plot, hold);
@@ -69,7 +81,7 @@ export function Projects({ plots, search, project, filter, F, tab, TB, notify, p
         <button className="icon-action" onClick={() => setEditingPlot(p)} title="Edit plot details"><Edit2 size={14} /></button>
       )}
       {canManage && onSetPlotHold && typeof p[9] === 'number' && p[5] === 'AVAILABLE' && (
-        <button className="icon-action" onClick={() => holdPlot(p, true)} title="Hold for company — not for sale, no one can book it"><Lock size={14} /></button>
+        <button className="icon-action" onClick={() => setHoldingPlot(p)} title="Hold for company — not for sale, no one can book it"><Lock size={14} /></button>
       )}
       {canManage && onSetPlotHold && typeof p[9] === 'number' && p[5] === 'COMPANY_HOLD' && (
         <button className="icon-action" onClick={() => holdPlot(p, false)} title="Release company hold — make it available again"><LockOpen size={14} /></button>
@@ -156,6 +168,18 @@ export function Projects({ plots, search, project, filter, F, tab, TB, notify, p
                   {plotStatusLabel(s)}
                 </button>
               ))}
+              <span className="filter-label">FACING:</span>
+              <select className="select-mini" value={facingFilter} onChange={e => setFacingFilter(e.target.value)} aria-label="Filter by facing">
+                <option>All facings</option>
+                {facingFilter !== 'All facings' && !facingOptions.includes(facingFilter) && <option>{facingFilter}</option>}
+                {facingOptions.map(f => <option key={f}>{f}</option>)}
+              </select>
+              <span className="filter-label">LAYOUT:</span>
+              <select className="select-mini" value={layoutFilter} onChange={e => setLayoutFilter(e.target.value)} aria-label="Filter by layout">
+                <option>All layouts</option>
+                {layoutFilter !== 'All layouts' && !layoutOptions.includes(layoutFilter) && <option>{layoutFilter}</option>}
+                {layoutOptions.map(l => <option key={l}>{l}</option>)}
+              </select>
               <span className="filter-label">SORT:</span>
               {[['asc', 'Ascending (1 → 9)'], ['desc', 'Descending (9 → 1)']].map(([key, label]) => (
                 <button key={key} className={`filter-btn ${plotOrder === key ? 'active' : ''}`} onClick={() => setPlotOrder(key)}>
@@ -192,6 +216,7 @@ export function Projects({ plots, search, project, filter, F, tab, TB, notify, p
           onEdit={canManage ? setEditing : undefined}
         />
       )}
+      {holdingPlot && <HoldPlotModal plot={holdingPlot} close={() => setHoldingPlot(null)} save={onSetPlotHold} />}
       {editingPlot && <EditPlotModal plot={editingPlot} close={() => setEditingPlot(null)} save={onEditPlot} />}
       {planFor && <PaymentPlansModal project={planFor} plots={plots} close={() => setPlanFor(null)} notify={notify} />}
       {addingPlots && <AddPlotsModal projects={projects} defaultProject={project === 'All projects' ? '' : project} close={() => setAddingPlots(false)} save={onAddPlots} />}

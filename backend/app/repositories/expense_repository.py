@@ -67,12 +67,11 @@ class ExpenseRepository(BaseRepository[Expense]):
             stmt = stmt.where(func.date(Commission.created_at) <= date_to)
         return Decimal(str(self.db.execute(stmt).scalar_one() or 0))
 
-    def enrollment_between(self, date_from: date | None = None, date_to: date | None = None) -> Decimal:
-        """Money received with applications that counts as collection: the enrollment fee only — the application
-        fee is never counted."""
+    def application_fees_between(self, date_from: date | None = None, date_to: date | None = None) -> Decimal:
+        """Money received with applications, which counts as collection: the application fee and the enrollment fee."""
         from app.models.application import Application
 
-        stmt = select(func.coalesce(func.sum(Application.enrollment_fee), 0)).where(
+        stmt = select(func.coalesce(func.sum(Application.application_fee + Application.enrollment_fee), 0)).where(
             Application.is_deleted.is_(False), Application.status != "CANCELLED",
             Application.customer_id.in_(select(Customer.id).where(Customer.is_deleted.is_(False))))
         if date_from:

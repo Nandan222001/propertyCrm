@@ -9,9 +9,9 @@ const toDate = (iso) => {
 };
 
 /**
- * The enrollment fees received with applications (step 1 of a booking), for the collection totals.
- * Only the enrollment fee counts as collection — the application fee never does — and a cancelled application
- * stops counting. `fees` is `[{ date, amount }]` (for the monthly chart) and `total` their sum.
+ * The application fee + enrollment fee received with applications (step 1 of a booking). Both count as collection,
+ * neither is part of any booking's payments, and a cancelled application stops counting. `fees` is
+ * `[{ date, amount }]` (for the chart), `total` their sum, with `applicationTotal` and `enrollmentTotal` split out.
  * Offline preview has no applications, so it returns nothing.
  */
 export function useEnrollmentFees(project = 'All projects') {
@@ -37,10 +37,14 @@ export function useEnrollmentFees(project = 'All projects') {
   }, []);
 
   return useMemo(() => {
-    const fees = rows
-      .filter((a) => a.status !== 'CANCELLED' && (project === 'All projects' || a.project_name === project))
-      .map((a) => ({ date: toDate(a.received_on), amount: Number(a.enrollment_fee || 0) }))
+    const live = rows.filter((a) => a.status !== 'CANCELLED' && (project === 'All projects' || a.project_name === project));
+    const sum = (key) => live.reduce((t, a) => t + Number(a[key] || 0), 0);
+    const applicationTotal = sum('application_fee');
+    const enrollmentTotal = sum('enrollment_fee');
+    // Both fees are money received: `total` is their sum, `fees` the same by date (for the chart).
+    const fees = live
+      .map((a) => ({ date: toDate(a.received_on), amount: Number(a.application_fee || 0) + Number(a.enrollment_fee || 0) }))
       .filter((f) => f.date && f.amount > 0);
-    return { fees, total: fees.reduce((t, f) => t + f.amount, 0) };
+    return { fees, total: applicationTotal + enrollmentTotal, applicationTotal, enrollmentTotal, applications: live.length };
   }, [rows, project]);
 }

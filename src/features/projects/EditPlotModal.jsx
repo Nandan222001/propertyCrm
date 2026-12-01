@@ -5,10 +5,16 @@ import { parseAmt, fmtINR } from '../../utils';
 const FACINGS = ['East', 'West', 'North', 'South', 'North-East', 'North-West', 'South-East', 'South-West'];
 
 /** Edit a plot's details. Its status is never typed in: bookings and approvals move it. */
+/** Area from the form: length × width when both are entered, otherwise the typed area. */
+const areaNow = (f) => (Number(f.length) > 0 && Number(f.width) > 0 ? Math.round(Number(f.length) * Number(f.width) * 100) / 100 : Number(f.area));
+
 export function EditPlotModal({ plot, close, save }) {
   const startFacing = plot[3] && plot[3] !== '—' ? plot[3] : '';        // a plot with no facing shows a dash in the list
+  const startArea = parseAmt(plot[2]) || 0;
+  const startPrice = parseAmt(plot[4]) || 0;
   const [form, setForm] = useState({
-    layout: plot[1] || '', area: String(parseAmt(plot[2]) || ''), facing: startFacing, price: String(parseAmt(plot[4]) || ''),
+    rate: startArea > 0 && startPrice > 0 ? String(Math.round((startPrice / startArea) * 100) / 100) : '',
+    layout: plot[1] || '', length: '', width: '', area: String(parseAmt(plot[2]) || ''), facing: startFacing, price: String(parseAmt(plot[4]) || ''),
     corner: Boolean(plot[12]), commercial: Boolean(plot[13]), park: Boolean(plot[14]), ne: Boolean(plot[15]), east: Boolean(plot[16]),
   });
   const [error, setError] = useState('');
@@ -17,13 +23,35 @@ export function EditPlotModal({ plot, close, save }) {
   // A plot faces one way, so ticking one unticks the other.
   const setFacingCharge = (which, on) => setForm({ ...form, ne: which === 'ne' ? on : (on ? false : form.ne), east: which === 'east' ? on : (on ? false : form.east) });
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  const money = (n) => String(Math.round(n * 100) / 100);
+  // Price and price per sq.ft follow each other: edit one and the other is recalculated; a new area re-prices at the rate.
+  const setPrice = (e) => {
+    const price = e.target.value;
+    const a = Number(areaNow(form));
+    setForm({ ...form, price, rate: a > 0 && Number(price) > 0 ? money(Number(price) / a) : '' });
+  };
+  const setRate = (e) => {
+    const rate = e.target.value;
+    const a = Number(areaNow(form));
+    setForm({ ...form, rate, price: a > 0 && Number(rate) > 0 ? String(Math.round(Number(rate) * a)) : form.price });
+  };
+  const setSize = (key) => (e) => {
+    const next = { ...form, [key]: e.target.value };
+    const a = Number(areaNow(next));
+    setForm(Number(next.rate) > 0 && a > 0 ? { ...next, price: String(Math.round(Number(next.rate) * a)) } : next);
+  };
+  // Length and width (feet) are only a calculator — the plot stores its area. Once both are entered the area follows them.
+  const calcArea = Math.round(Number(form.length) * Number(form.width) * 100) / 100;
+  const fromSize = Number(form.length) > 0 && Number(form.width) > 0;
+  const areaValue = fromSize ? calcArea : Number(form.area);
 
   const submit = async (e) => {
     e.preventDefault();
-    const area = Number(form.area);
+    const area = areaValue;
     const price = Number(form.price);
     if (!form.layout.trim()) return setError('Enter the layout name.');
     if (!(area > 0)) return setError('Area must be more than zero.');
+    if (area > 1000000) return setError('Plot area is too large — check the length and width.');
     if (!(price > 0)) return setError('Price must be more than zero.');
     const changes = {};
     if (form.layout.trim() !== plot[1]) changes.layout = form.layout.trim();
@@ -47,7 +75,11 @@ export function EditPlotModal({ plot, close, save }) {
       <form onSubmit={submit} noValidate>
         <div className="form-grid">
           <label>Layout<input value={form.layout} onChange={set('layout')} autoFocus /></label>
-          <label>Area (sq.ft)<input value={form.area} onChange={set('area')} inputMode="decimal" /></label>
+          <label>Length (ft)<input value={form.length} onChange={setSize('length')} inputMode="decimal" placeholder="e.g. 50" /></label>
+          <label>Width (ft)<input value={form.width} onChange={setSize('width')} inputMode="decimal" placeholder="e.g. 30" /></label>
+          <label>Area (sq.ft){fromSize ? ' — length × width' : ''}
+            <input value={fromSize ? String(calcArea) : form.area} onChange={setSize('area')} readOnly={fromSize} inputMode="decimal" />
+          </label>
           <label>Facing (optional)
             <select value={form.facing} onChange={set('facing')}>
               <option value="">No facing</option>
@@ -55,7 +87,8 @@ export function EditPlotModal({ plot, close, save }) {
               {FACINGS.map((f) => <option key={f}>{f}</option>)}
             </select>
           </label>
-          <label>Price (₹)<input value={form.price} onChange={set('price')} inputMode="numeric" /></label>
+          <label>Price per sq.ft (₹)<input value={form.rate} onChange={setRate} inputMode="decimal" placeholder="e.g. 1500" /></label>
+          <label>Price (₹)<input value={form.price} onChange={setPrice} inputMode="numeric" /></label>
         </div>
         <fieldset className="plot-features">
           <legend>Features that carry a premium</legend>

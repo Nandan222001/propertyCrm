@@ -29,7 +29,7 @@ export function AdminDashboard({ bookings: allBookings = [], pays: allPays = [],
     {
       title: 'Total collection', ...money(sales.collected + enrollment.total),
       foot: [sales.sales ? `${Math.round((sales.collected / sales.sales) * 100)}% of sales value` : (enrollment.total ? '' : 'No collections yet'),
-        enrollment.total ? `incl. ₹${fmtINR(enrollment.total)} enrollment fees` : ''].filter(Boolean).join(' · '),
+        enrollment.total ? `incl. ₹${fmtINR(enrollment.total)} application + enrollment fees` : ''].filter(Boolean).join(' · '),
       type: 'green',
     },
     { title: 'Pending payments', ...money(sales.pending), foot: 'Balance still to collect', type: 'amber' },
@@ -63,6 +63,29 @@ export function AdminDashboard({ bookings: allBookings = [], pays: allPays = [],
           </article>
         ))}
       </div>
+
+      <article className="panel money-panel">
+        <div className="panel-head">
+          <div>
+            <h2>Money Overview</h2>
+            <p>Everything received, split by source{all ? '' : ` — ${project}`}</p>
+          </div>
+        </div>
+        <div className="stats-grid">
+          {[
+            ['Booking payments', sales.collected, `Payments against plot prices · ${sales.deals} booking${sales.deals === 1 ? '' : 's'}`],
+            ['Application fees', enrollment.applicationTotal, `${enrollment.applications} application${enrollment.applications === 1 ? '' : 's'} · counted in total collection`],
+            ['Enrollment fees', enrollment.enrollmentTotal, 'Counted in total collection'],
+            ['Total money received', sales.collected + enrollment.total, 'Booking payments + application fees + enrollment fees'],
+          ].map(([title, amount, foot]) => (
+            <article className="stat-card" key={title}>
+              <div className="stat-top">{title}</div>
+              <div className="stat-value">{money(amount).val}</div>
+              <div className="stat-foot">{foot}</div>
+            </article>
+          ))}
+        </div>
+      </article>
 
       <div className="overview-grid">
         <article className="panel sales-panel">

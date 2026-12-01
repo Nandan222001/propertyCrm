@@ -47,7 +47,7 @@ export function AccountsDashboard({ go, D, notify, pays = [], receipts = [] }) {
       .finally(() => setProfitLoaded(true));
   }, [live, pays.length]);
 
-  const enrollment = useEnrollmentFees();      // enrollment fees are collection too, though no booking holds them
+  const enrollment = useEnrollmentFees();      // application + enrollment fees are collection too, though no booking holds them
   const collected = pays.reduce((t, r) => t + parseAmt(r[4]), 0) + enrollment.total;
   const outstanding = pays.reduce((t, r) => t + parseAmt(r[5]), 0);
   const sameDay = (label) => {
@@ -90,7 +90,7 @@ export function AccountsDashboard({ go, D, notify, pays = [], receipts = [] }) {
         <div className="mini-stat">
           <small>TOTAL REALISED COLLECTIONS</small>
           <b className="green-text">{money(collected)}</b>
-          <span className="stat-sub">Across {pays.length} ledger account{pays.length === 1 ? '' : 's'}{enrollment.total > 0 ? ` · incl. ${money(enrollment.total)} enrollment fees` : ''}</span>
+          <span className="stat-sub">Across {pays.length} ledger account{pays.length === 1 ? '' : 's'}{enrollment.total > 0 ? ` · incl. ${money(enrollment.total)} application + enrollment fees` : ''}</span>
         </div>
         <div className="mini-stat">
           <small>TODAY&apos;S CASH INFLOW</small>

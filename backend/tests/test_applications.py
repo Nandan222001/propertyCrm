@@ -72,7 +72,7 @@ def test_a_cancelled_application_stops_counting_as_collection(client, admin_head
 
     base = collected()
     made = apply(client, admin_headers, agent_approved_customer, available_plot).json()["data"]
-    assert collected() - base == Decimal("5000")
+    assert collected() - base == Decimal("5500")      # application fee 500 + enrollment fee 5000
     assert client.post(f"/api/v1/applications/{made['id']}/cancel", headers=admin_headers, json={"reason": "entered twice"}).status_code == 200
     assert collected() == base
     assert client.post(f"/api/v1/applications/{made['id']}/cancel", headers=admin_headers, json={"reason": "again"}).status_code in (409, 422)
@@ -90,7 +90,7 @@ def test_deleting_a_customer_erases_their_application_fees_too(client, admin_hea
     base = collected()
     made = apply(client, admin_headers, customer, available_plot)
     assert made.status_code == 201, made.text
-    assert collected() - base == Decimal("5000")
+    assert collected() - base == Decimal("5500")      # application fee 500 + enrollment fee 5000
     assert client.delete(f"/api/v1/customers/{customer['id']}", headers=admin_headers).status_code == 200
     assert collected() == base
     listed = client.get("/api/v1/applications", headers=admin_headers, params={"page_size": 200}).json()["data"]

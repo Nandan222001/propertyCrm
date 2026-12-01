@@ -11,6 +11,7 @@ from app.core.constants import AuditAction, Permission, PlotStatus
 from app.core.context import ActorContext, PaginationContext
 from app.core.exceptions import BusinessRuleError, ConflictError
 from app.core.responses import Paginated
+from app.models.customer import Customer
 from app.models.property import Document, Plot, Project
 from app.repositories.finance_repository import AgentRepository
 from app.repositories.property_repository import DocumentRepository, PlotRepository, ProjectRepository
@@ -250,16 +251,41 @@ class PlotService(BaseService[Plot]):
         self._authorise("update")
         plot = self.plots.get_or_404(plot_id)
         before = plot.status
+        reason = payload.reason or "no reason given"
         if payload.status == PlotStatus.COMPANY_HOLD.value:
             self._guard_company_hold(plot)
         if payload.status == PlotStatus.AVAILABLE.value:
+            was_company_hold = before == PlotStatus.COMPANY_HOLD.value
             self.plots.release(plot)
+            if was_company_hold:
+                plot.agent_id = None            # the hold's customer and agent go with the hold
+                self.db.flush()
         else:
             plot.status = payload.status
+            if payload.status == PlotStatus.COMPANY_HOLD.value:
+                # Both optional: keep the plot back in a customer's and / or an agent's name.
+                plot.customer_id = None
+                plot.agent_id = None
+                names = []
+                if payload.customer_id:
+                    customer = self.db.execute(select(Customer).where(
+                        Customer.id == payload.customer_id, Customer.is_deleted.is_(False))).scalar_one_or_none()
+                    if customer is None:
+                        raise BusinessRuleError("The selected customer was not found")
+                    plot.customer_id = customer.id
+                    names.append(f"customer {customer.name}")
+                if payload.agent_id:
+                    agent = self.agents.get(payload.agent_id)
+                    if agent is None:
+                        raise BusinessRuleError("The selected agent was not found")
+                    plot.agent_id = agent.id
+                    names.append(f"agent {agent.name}")
+                if names:
+                    reason = f"{reason} (for {' / '.join(names)})"
             self.db.flush()
         self._audit(AuditAction.UPDATE, plot, before={"status": before},
                     after={"status": plot.status},
-                    summary=f"Status override: {payload.reason or 'no reason given'}")
+                    summary=f"Status override: {reason}")
         return plot
 
     def inventory(self) -> dict:

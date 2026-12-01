@@ -123,6 +123,9 @@ class PlotUpdate(SafeText):
 class PlotStatusUpdate(SafeText):
     status: str
     reason: str | None = Field(default=None, max_length=255)
+    #: Optional, only used when putting a plot on company hold: keep it back in this customer's / agent's name.
+    customer_id: int | None = Field(default=None, gt=0)
+    agent_id: int | None = Field(default=None, gt=0)
 
     @field_validator("status")
     @classmethod
