@@ -85,9 +85,9 @@ const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
  * Sales (bookings, by booking date) and collections (receipts, by receipt date; cancelled payments left out)
  * between `from` and `to`, both days included. Short ranges are bucketed by day, medium ones by week, long ones by month.
  * Without receipts, collections fall back to what each booking has paid so far (on its booking date).
- * `extra` adds further collections by date (the application + enrollment fees); `extraSales` adds them to sales too.
+ * `extra` adds further collections by date (the enrollment fees).
  */
-export function rangeSeries(bookings = [], receipts = null, from, to, extra = [], extraSales = []) {
+export function rangeSeries(bookings = [], receipts = null, from, to, extra = []) {
   const start = startOfDay(from);
   const end = startOfDay(to);
   const days = Math.max(Math.round((end - start) / DAY) + 1, 1);
@@ -120,8 +120,6 @@ export function rangeSeries(bookings = [], receipts = null, from, to, extra = []
   (receipts || []).filter((r) => !r.cancelled).forEach((r) => place(parseBookingDate(r.date), 'collected', parseAmt(r.amount)));
   // Money that is collection but not a booking receipt (the enrollment fees): `[{ date: Date, amount }]`.
   extra.forEach((e) => place(e.date, 'collected', e.amount));
-  // ...and they are also part of the sales value on the overview (`extraSales`).
-  extraSales.forEach((e) => place(e.date, 'sales', e.amount));
 
   const max = Math.max(...rows.map((x) => Math.max(x.sales, x.collected)), 0);
   return {
