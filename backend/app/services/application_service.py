@@ -55,7 +55,8 @@ class ApplicationService(BaseService[Application]):
             customer_name=application.customer.name if application.customer else None,
             project_id=application.project_id, project_name=application.project.name if application.project else None,
             agent_id=application.agent_id,
-            application_fee=application.application_fee, enrollment_fee=application.enrollment_fee, total=application.total,
+            application_fee=application.application_fee, enrollment_fee=application.enrollment_fee,
+            credited_amount=application.credited_amount, total=application.total,
             payment_type=application.payment_type, payment_mode=application.payment_mode, reference=application.reference, paid_to=application.paid_to,
             received_on=application.received_on, status=application.status, booking_id=application.booking_id,
             booking_number=application.booking.booking_number if application.booking else None,
@@ -115,6 +116,7 @@ class ApplicationService(BaseService[Application]):
         if Decimal(application.application_fee) + Decimal(application.enrollment_fee) <= 0:
             raise BusinessRuleError("Enter the application fee and / or the enrollment fee received")
         self.db.flush()
+        self.sync_credit(application)                    # corrected fees move the plot's paid amount too
         if fee_changes:
             self._commissions().accrue_for_application(application)   # re-accrued on the corrected enrollment fee
         self._audit(AuditAction.UPDATE, application, before=before,
@@ -139,6 +141,62 @@ class ApplicationService(BaseService[Application]):
                     summary=f"Application {application.receipt_number} cancelled: {reason}")
         return application
 
+    def sync_credit(self, application: Application, booking=None) -> None:
+        """Count the customer's fees (application + enrollment) towards the plot they are allotted: the booking's paid
+        amount goes up by them and its pending amount down. An open, cancelled or released application credits
+        nothing. Safe to call any time: it only moves the difference."""
+        from app.services.plan_service import PlanService
+
+        booking = booking or application.booking
+        live = (application.status == "ALLOTTED" and booking is not None and not booking.is_deleted
+                and booking.status != "REJECTED")
+        target = Decimal(application.total) if live else Decimal("0")
+        delta = target - Decimal(application.credited_amount)
+        if booking is None:
+            application.credited_amount = Decimal("0")
+            return
+        if delta == 0:
+            return
+        if delta > 0:
+            delta = min(delta, max(Decimal(booking.final_price) - Decimal(booking.paid_amount), Decimal("0")))
+            if delta <= 0:
+                return
+            booking.paid_amount = Decimal(booking.paid_amount) + delta
+            if booking.plan_id is not None:
+                PlanService(self.db, self.actor).allocate_payment(booking.id, delta)
+        else:
+            take = min(-delta, Decimal(booking.paid_amount))      # paid may already be zero (money records erased)
+            booking.paid_amount = Decimal(booking.paid_amount) - take
+            if booking.plan_id is not None:
+                PlanService(self.db, self.actor).release_payment(booking.id, take)
+        application.credited_amount = Decimal(application.credited_amount) + delta
+        self.db.flush()
+        self._refresh_balances(booking)
+
+    def _refresh_balances(self, booking) -> None:
+        """Each payment and receipt prints the balance left after it. The fees counted on the plot lower that balance,
+        so the figures already printed are worked out again, oldest payment first."""
+        from sqlalchemy import select
+
+        from app.models.payment import Payment, Receipt
+
+        running = self.credited_for_booking(booking.id)
+        payments = self.db.execute(select(Payment).where(
+            Payment.booking_id == booking.id, Payment.is_deleted.is_(False), Payment.status != "CANCELLED"
+        ).order_by(Payment.received_on, Payment.id)).scalars().all()
+        for payment in payments:
+            running += Decimal(payment.amount)
+            left = max(Decimal(booking.final_price) - running, Decimal("0"))
+            payment.balance_after = left
+            for receipt in self.db.execute(select(Receipt).where(Receipt.payment_id == payment.id)).scalars():
+                receipt.balance = left
+        self.db.flush()
+
+    def credited_for_booking(self, booking_id: int) -> Decimal:
+        """The fees counted in this booking's paid amount (the rest of it is real payments)."""
+        return sum((Decimal(a.credited_amount) for a in self.applications.list(filters={"booking_id": booking_id}, limit=50)),
+                   Decimal("0"))
+
     def allot(self, application_id: int, booking) -> Application:
         """The customer has been allotted a plot: close the application against that booking."""
         application = self.applications.get_or_404(application_id)
@@ -149,11 +207,13 @@ class ApplicationService(BaseService[Application]):
         application.status = "ALLOTTED"
         application.booking_id = booking.id
         self.db.flush()
+        self.sync_credit(application, booking)       # the fees now count towards this plot
         return application
 
     def reopen_for_booking(self, booking_id: int) -> None:
         """The booking fell through (rejected or deleted): the customer's application is open again for another plot."""
         for application in self.applications.list(filters={"booking_id": booking_id}, limit=50):
             application.status = "OPEN"
+            self.sync_credit(application)                # takes the fees back off the booking
             application.booking_id = None
         self.db.flush()

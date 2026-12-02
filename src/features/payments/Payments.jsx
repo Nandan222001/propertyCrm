@@ -49,6 +49,8 @@ export function Payments({ pays, receipts, project, search, filter, F, D, notify
   // Both the application fee and the enrollment fee are money received, so both add to the collection.
   const applicationFees = feeRows.reduce((s, a) => s + Number(a.application_fee || 0), 0);
   const enrollmentFees = feeRows.reduce((s, a) => s + Number(a.enrollment_fee || 0), 0);
+  // An allotted plot's fees are already inside the ledger's paid amount: add only the rest to the collection.
+  const feesOutsideLedger = feeRows.reduce((s, a) => s + Math.max(Number(a.application_fee || 0) + Number(a.enrollment_fee || 0) - Number(a.credited_amount || 0), 0), 0);
 
   const total = pays.reduce((s, p) => s + parseAmt(p[3]), 0);
   const paid = pays.reduce((s, p) => s + parseAmt(p[4]), 0);
@@ -62,7 +64,7 @@ export function Payments({ pays, receipts, project, search, filter, F, D, notify
         <Mini title="TOTAL BOOKING VALUE" value={`₹${fmtINR(total)}`} />
         {!customerView && <Mini title="APPLICATION FEES" value={`₹${fmtINR(applicationFees)}`} color="green-text" />}
         {!customerView && <Mini title="ENROLLMENT FEES" value={`₹${fmtINR(enrollmentFees)}`} color="green-text" />}
-        <Mini title="COLLECTED TO DATE" value={`₹${fmtINR(paid + (customerView ? 0 : applicationFees + enrollmentFees))}`} color="green-text" />
+        <Mini title="COLLECTED TO DATE" value={`₹${fmtINR(paid + (customerView ? 0 : feesOutsideLedger))}`} color="green-text" />
         <Mini title="PENDING" value={`₹${fmtINR(total - paid)}`} color="indigo-text" />
         <Mini title="OVERDUE" value={`₹${fmtINR(overdue)}`} color="amber-text" />
       </div>

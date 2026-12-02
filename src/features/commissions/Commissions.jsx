@@ -142,7 +142,7 @@ export function Commissions({ search, notify, role, bookings = [], project = 'Al
   // Money received = what the bookings have been paid + the application and enrollment fees: the same figure as
   // "Total collection" on the Overview (commission rows alone would miss the application fee and unassigned bookings).
   const fees = useEnrollmentFees(project);
-  const received = salesStats(project === 'All projects' ? bookings : bookings.filter((b) => b[2] === project)).collected + fees.total;
+  const received = salesStats(project === 'All projects' ? bookings : bookings.filter((b) => b[2] === project)).collected + fees.uncredited;
   const stats = live
     ? [
       ['COMMISSION EARNED', rupees(counted.reduce((t, d) => t + d.earned, 0)), 'green-text'],

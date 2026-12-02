@@ -472,7 +472,11 @@ class BookingService(BaseService[Booking]):
         }
         if payload.status not in allowed.get(previous, set()):
             raise BusinessRuleError(f"Cannot move a booking from {previous} to {payload.status}")
-        if payload.status == BookingStatus.CANCELLED.value and booking.paid_amount > 0:
+        from app.services.application_service import ApplicationService
+
+        # The fees counted on the plot are the company's own; only real payments block a cancellation.
+        payments_only = Decimal(booking.paid_amount) - ApplicationService(self.db, self.actor).credited_for_booking(booking.id)
+        if payload.status == BookingStatus.CANCELLED.value and payments_only > 0:
             raise BusinessRuleError("Cancel after a refund/adjustment entry — money has been collected")
 
         booking.status = payload.status

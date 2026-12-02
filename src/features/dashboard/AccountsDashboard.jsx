@@ -48,7 +48,7 @@ export function AccountsDashboard({ go, D, notify, pays = [], receipts = [] }) {
   }, [live, pays.length]);
 
   const enrollment = useEnrollmentFees();      // application + enrollment fees are collection too, though no booking holds them
-  const collected = pays.reduce((t, r) => t + parseAmt(r[4]), 0) + enrollment.total;
+  const collected = pays.reduce((t, r) => t + parseAmt(r[4]), 0) + enrollment.uncredited;   // an allotted plot already holds its fees
   const outstanding = pays.reduce((t, r) => t + parseAmt(r[5]), 0);
   const sameDay = (label) => {
     const d = new Date(String(label || '').replace('Sept', 'Sep'));

@@ -107,7 +107,9 @@ class ExpenseService(BaseService[Expense]):
         if date_from or date_to:
             collected = self.expenses.collected_between(date_from, date_to)
         else:
-            collected = self.bookings.totals(None)["collected"]
+            # The bookings' paid amounts already include the fees of allotted applications: take those out, because
+            # all the application + enrollment fees are added back below.
+            collected = Decimal(self.bookings.totals(None)["collected"]) - self.expenses.credited_fees()
         collected = Decimal(collected) + self.expenses.application_fees_between(date_from, date_to)
         commissions = self.expenses.commissions_total(date_from, date_to)
         # Paying an agent their commission is not a second cost: the commission is already deducted above.

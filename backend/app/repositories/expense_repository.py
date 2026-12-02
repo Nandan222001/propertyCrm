@@ -80,6 +80,18 @@ class ExpenseRepository(BaseRepository[Expense]):
             stmt = stmt.where(Application.received_on <= date_to)
         return Decimal(str(self.db.execute(stmt).scalar_one() or 0))
 
+    def credited_fees(self) -> Decimal:
+        """Application + enrollment fees already counted in an open booking's paid amount (so the all-time collection,
+        which sums the bookings' paid amounts, does not count them a second time)."""
+        from app.models.application import Application
+        from app.models.booking import Booking
+        from app.repositories.booking_repository import OPEN_STATUSES
+
+        stmt = select(func.coalesce(func.sum(Application.credited_amount), 0)).where(
+            Application.is_deleted.is_(False), Application.status == "ALLOTTED",
+            Application.booking_id.in_(select(Booking.id).where(Booking.is_deleted == 0, Booking.status.in_(OPEN_STATUSES))))
+        return Decimal(str(self.db.execute(stmt).scalar_one() or 0))
+
     def collected_between(self, date_from: date | None, date_to: date | None) -> Decimal:
         """Customer money received (cancelled payments excluded) with a received date inside the period."""
         stmt = select(func.coalesce(func.sum(Payment.amount), 0)).where(

@@ -27,7 +27,7 @@ export function AdminDashboard({ bookings: allBookings = [], pays: allPays = [],
   const stats = [
     { title: 'Total sales value', ...money(sales.sales), foot: `${sales.deals} booking${sales.deals === 1 ? '' : 's'}`, type: 'indigo' },
     {
-      title: 'Total collection', ...money(sales.collected + enrollment.total),
+      title: 'Total collection', ...money(sales.collected + enrollment.uncredited),
       foot: [sales.sales ? `${Math.round((sales.collected / sales.sales) * 100)}% of sales value` : (enrollment.total ? '' : 'No collections yet'),
         enrollment.total ? `incl. ₹${fmtINR(enrollment.total)} application + enrollment fees` : ''].filter(Boolean).join(' · '),
       type: 'green',
@@ -73,10 +73,10 @@ export function AdminDashboard({ bookings: allBookings = [], pays: allPays = [],
         </div>
         <div className="stats-grid">
           {[
-            ['Booking payments', sales.collected, `Payments against plot prices · ${sales.deals} booking${sales.deals === 1 ? '' : 's'}`],
+            ['Booking payments', Math.max(sales.collected - enrollment.credited, 0), `Payments against plot prices · ${sales.deals} booking${sales.deals === 1 ? '' : 's'}`],
             ['Application fees', enrollment.applicationTotal, `${enrollment.applications} application${enrollment.applications === 1 ? '' : 's'} · counted in total collection`],
             ['Enrollment fees', enrollment.enrollmentTotal, 'Counted in total collection'],
-            ['Total money received', sales.collected + enrollment.total, 'Booking payments + application fees + enrollment fees'],
+            ['Total money received', sales.collected + enrollment.uncredited, 'Booking payments + application fees + enrollment fees'],
           ].map(([title, amount, foot]) => (
             <article className="stat-card" key={title}>
               <div className="stat-top">{title}</div>

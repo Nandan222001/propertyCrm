@@ -45,6 +45,10 @@ export function useEnrollmentFees(project = 'All projects') {
     const fees = live
       .map((a) => ({ date: toDate(a.received_on), amount: Number(a.application_fee || 0) + Number(a.enrollment_fee || 0) }))
       .filter((f) => f.date && f.amount > 0);
-    return { fees, total: applicationTotal + enrollmentTotal, applicationTotal, enrollmentTotal, applications: live.length };
+    const total = applicationTotal + enrollmentTotal;
+    // The fees of an allotted application already sit inside its booking's paid amount (`credited`); `uncredited` is the
+    // rest (still-open applications), which no booking holds. Add `uncredited` - not `total` - to the bookings' paid.
+    const credited = live.reduce((t, a) => t + Number(a.credited_amount || 0), 0);
+    return { fees, total, credited, uncredited: Math.max(total - credited, 0), applicationTotal, enrollmentTotal, applications: live.length };
   }, [rows, project]);
 }

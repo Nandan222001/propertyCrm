@@ -95,6 +95,7 @@ class ApplicationResponse(TimestampedResponse):
     agent_id: int | None = None
     application_fee: Decimal
     enrollment_fee: Decimal
+    credited_amount: Decimal = Decimal("0")     # the part of the fees counted in the plot's paid amount
     total: Decimal
     payment_type: str = "Application Fee + Enrollment"
     payment_mode: str

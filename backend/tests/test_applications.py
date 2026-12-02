@@ -182,3 +182,81 @@ def test_a_customer_sees_the_receipts_of_their_own_applications_only(
     own = apply(client, admin_headers, {"id": customer_id}, available_plot).json()["data"]
     listed = client.get("/api/v1/applications", headers=customer_headers, params={"page_size": 200}).json()["data"]
     assert own["id"] in {a["id"] for a in listed} and all(a["customer_id"] == customer_id for a in listed)
+
+
+def _booking_row(client, headers, booking_id):
+    rows = client.get("/api/v1/bookings", headers=headers, params={"page_size": 200}).json()["data"]
+    return next(b for b in rows if b["id"] == booking_id)
+
+
+def _application_row(client, headers, application_id):
+    rows = client.get("/api/v1/applications", headers=headers, params={"page_size": 200}).json()["data"]
+    return next(a for a in rows if a["id"] == application_id)
+
+
+def test_the_fees_count_towards_the_plot_and_lower_its_pending_amount(
+        client, agent_headers, admin_headers, agent_approved_customer, available_plot):
+    application = apply(client, agent_headers, agent_approved_customer, available_plot).json()["data"]    # app ₹500 + enrol ₹5,000
+    booking = client.post("/api/v1/bookings", headers=admin_headers, json={
+        "customer_id": agent_approved_customer["id"], "plot_id": available_plot["id"], "final_price": available_plot["price"],
+        "application_id": application["id"]}).json()["data"]
+    row = _booking_row(client, admin_headers, booking["id"])
+    assert float(row["paid_amount"]) == 5500 and float(row["balance"]) == float(available_plot["price"]) - 5500
+    assert float(_application_row(client, admin_headers, application["id"])["credited_amount"]) == 5500
+    # correcting a fee moves the plot's paid amount with it
+    assert client.patch(f"/api/v1/applications/{application['id']}", headers=admin_headers,
+                        json={"enrollment_fee": "3000"}).status_code == 200
+    assert float(_booking_row(client, admin_headers, booking["id"])["paid_amount"]) == 3500
+    # fees alone do not stop a booking being cancelled (only real payments do)
+    cancelled = client.post(f"/api/v1/bookings/{booking['id']}/status", headers=admin_headers, json={"status": "CANCELLED"})
+    assert cancelled.status_code == 200, cancelled.text
+
+
+def test_rejecting_the_booking_takes_the_fees_back_off_it(
+        client, agent_headers, admin_headers, agent_approved_customer, available_plot):
+    application = apply(client, agent_headers, agent_approved_customer, available_plot).json()["data"]
+    booking = client.post("/api/v1/bookings", headers=agent_headers, json={
+        "customer_id": agent_approved_customer["id"], "plot_id": available_plot["id"], "final_price": available_plot["price"],
+        "application_id": application["id"]}).json()["data"]
+    assert float(_booking_row(client, admin_headers, booking["id"])["paid_amount"]) == 5500
+    assert client.post(f"/api/v1/bookings/{booking['id']}/reject", headers=admin_headers, json={"reason": "no"}).status_code == 200
+    assert float(_booking_row(client, admin_headers, booking["id"])["paid_amount"]) == 0
+    assert float(_application_row(client, admin_headers, application["id"])["credited_amount"]) == 0
+
+
+def test_the_collected_total_does_not_count_the_credited_fees_twice(
+        client, agent_headers, admin_headers, agent_approved_customer, available_plot):
+    from decimal import Decimal
+
+    def collected():
+        return Decimal(client.get("/api/v1/expenses/profit-summary", headers=admin_headers).json()["data"]["collected"])
+
+    base = collected()
+    application = apply(client, agent_headers, agent_approved_customer, available_plot).json()["data"]
+    assert collected() - base == Decimal("5500")                                  # open: counted as fees
+    client.post("/api/v1/bookings", headers=admin_headers, json={
+        "customer_id": agent_approved_customer["id"], "plot_id": available_plot["id"], "final_price": available_plot["price"],
+        "application_id": application["id"]})
+    assert collected() - base == Decimal("5500")                                  # allotted: now inside the booking, still once
+
+
+def test_the_payment_and_receipt_print_the_balance_after_the_fees(
+        client, agent_headers, admin_headers, agent_approved_customer, available_plot):
+    """Plot ₹X, ₹1,00,000 paid at booking, fees ₹5,500: the receipt's balance is X - 1,00,000 - 5,500."""
+    price = float(available_plot["price"])
+    application = apply(client, agent_headers, agent_approved_customer, available_plot).json()["data"]
+    booking = client.post("/api/v1/bookings", headers=admin_headers, json={
+        "customer_id": agent_approved_customer["id"], "plot_id": available_plot["id"], "final_price": available_plot["price"],
+        "token_amount": "100000", "application_id": application["id"]}).json()["data"]
+    row = _booking_row(client, admin_headers, booking["id"])
+    assert float(row["paid_amount"]) == 105500 and float(row["balance"]) == price - 105500
+
+    def printed():
+        receipts = client.get("/api/v1/receipts", headers=admin_headers, params={"page_size": 200}).json()["data"]
+        return [float(r["balance"]) for r in receipts if r["booking_id"] == booking["id"]]
+
+    assert printed() == [price - 105500]
+    # a corrected fee changes the balance already printed on the allotment receipt
+    assert client.patch(f"/api/v1/applications/{application['id']}", headers=admin_headers,
+                        json={"enrollment_fee": "3000"}).status_code == 200
+    assert printed() == [price - 103500]
