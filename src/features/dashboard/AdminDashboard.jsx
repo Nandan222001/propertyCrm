@@ -19,20 +19,25 @@ export function AdminDashboard({ bookings: allBookings = [], pays: allPays = [],
   const inventory = inventoryStats(plots);
   const receipts = allReceipts && (all ? allReceipts : allReceipts.filter((r) => r.project === project));
   const dates = chartRangeDates(chartRange, custom);
-  const series = rangeSeries(bookings, receipts, ...(dates || chartRangeDates('Last 6 months')), enrollment.fees);
+  const series = rangeSeries(bookings, receipts, ...(dates || chartRangeDates('Last 6 months')), enrollment.fees, enrollment.fees);
   const labelEvery = Math.max(Math.ceil(series.buckets.length / 12), 1);
   const money = (n) => exactINR(n);     // the cards show exact amounts; only the chart axis below is abbreviated
   const yTop = compactINR(series.max);
 
+  // The application and enrollment fees count on both sides: they are part of the sales value and of the collection,
+  // so total collection + pending always equals total sales value.
+  const salesValue = sales.sales + enrollment.total;
+  const collection = sales.collected + enrollment.total;
   const stats = [
-    { title: 'Total sales value', ...money(sales.sales), foot: `${sales.deals} booking${sales.deals === 1 ? '' : 's'}`, type: 'indigo' },
+    { title: 'Total sales value', ...money(salesValue),
+      foot: `${sales.deals} booking${sales.deals === 1 ? '' : 's'}${enrollment.total ? ` · incl. ₹${fmtINR(enrollment.total)} application + enrollment fees` : ''}`, type: 'indigo' },
     {
-      title: 'Total collection', ...money(sales.collected + enrollment.total),
-      foot: [sales.sales ? `${Math.round((sales.collected / sales.sales) * 100)}% of sales value` : (enrollment.total ? '' : 'No collections yet'),
+      title: 'Total collection', ...money(collection),
+      foot: [salesValue ? `${Math.round((collection / salesValue) * 100)}% of sales value` : (enrollment.total ? '' : 'No collections yet'),
         enrollment.total ? `incl. ₹${fmtINR(enrollment.total)} application + enrollment fees` : ''].filter(Boolean).join(' · '),
       type: 'green',
     },
-    { title: 'Pending payments', ...money(sales.pending), foot: 'Balance still to collect', type: 'amber' },
+    { title: 'Pending payments', ...money(Math.max(salesValue - collection, 0)), foot: 'Sales value − total collection', type: 'amber' },
     { title: 'Available plots', val: String(inventory.available), unit: `/ ${inventory.total} plots`, type: 'blue' },
   ];
 
@@ -76,7 +81,7 @@ export function AdminDashboard({ bookings: allBookings = [], pays: allPays = [],
             ['Booking payments', sales.collected, `Payments against plot prices · ${sales.deals} booking${sales.deals === 1 ? '' : 's'}`],
             ['Application fees', enrollment.applicationTotal, `${enrollment.applications} application${enrollment.applications === 1 ? '' : 's'} · counted in total collection`],
             ['Enrollment fees', enrollment.enrollmentTotal, 'Counted in total collection'],
-            ['Total money received', sales.collected + enrollment.total, 'Booking payments + application fees + enrollment fees'],
+            ['Total money received', collection, 'Booking payments + application fees + enrollment fees'],
           ].map(([title, amount, foot]) => (
             <article className="stat-card" key={title}>
               <div className="stat-top">{title}</div>
