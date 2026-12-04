@@ -16,8 +16,8 @@ export function PlanBreakdown({ quote }) {
       <dl className="plan-summary">
         <div><dt>Plot price</dt><dd>{money(quote.price)}</dd></div>
         {Number(quote.allotment_amount) > 0 && <div><dt>Allotment (paid at booking)</dt><dd>{money(quote.allotment_amount)}</dd></div>}
-        <div><dt>Balance to pay</dt><dd>{money(quote.balance)}</dd></div>
-        {Number(quote.fees_considered) > 0 && <div><dt>Application + enrollment fee (paid earlier)</dt><dd>{money(quote.fees_considered)}</dd></div>}
+        {Number(quote.fees_considered) > 0 && <div><dt>Application + enrollment fee (paid earlier)</dt><dd>− {money(quote.fees_considered)}</dd></div>}
+        <div><dt>Balance to pay{Number(quote.fees_considered) > 0 ? ' (after the fees)' : ''}</dt><dd>{money(Math.max(Number(quote.balance) - Number(quote.fees_considered || 0), 0))}</dd></div>
         {Number(quote.discount_percent) > 0 && quote.discount_base != null && (
           <div><dt>Discount applies on</dt><dd>{money(quote.discount_base)}</dd></div>
         )}
