@@ -142,11 +142,11 @@ class CommissionService(BaseService[Commission]):
                             on=f"a ₹{Decimal(payment.amount)} payment")
 
     def accrue_for_application(self, application) -> Commission | None:
-        """The agent earns their rate on the enrollment fee too (the application fee never earns commission).
+        """The agent earns their rate on the application fee and the enrollment fee too.
 
         Same hierarchy rules as a payment: the selling agent earns the slice they hold and each upline what is left
         of their own rate. Idempotent per application; nothing accrues for a cancelled application or a zero fee."""
-        fee = Decimal(application.enrollment_fee or 0)
+        fee = Decimal(application.application_fee or 0) + Decimal(application.enrollment_fee or 0)
         if application.agent_id is None or fee <= 0 or application.status == "CANCELLED":
             return None
         existing = self.commissions.list(filters={"application_id": application.id}, limit=100)
@@ -155,7 +155,7 @@ class CommissionService(BaseService[Commission]):
         agent = self.agents.get(application.agent_id)
         if agent is None:
             return None
-        return self._accrue(agent, fee, application_id=application.id, on=f"a ₹{fee} enrollment fee")
+        return self._accrue(agent, fee, application_id=application.id, on=f"₹{fee} of application + enrollment fees")
 
     def _accrue(self, agent, received: Decimal, *, booking_id: int | None = None, payment_id: int | None = None,
                 application_id: int | None = None, on: str = "a payment") -> Commission | None:

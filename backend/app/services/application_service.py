@@ -100,8 +100,8 @@ class ApplicationService(BaseService[Application]):
         values = payload.model_dump(exclude_unset=True)
         before = {"application_fee": str(application.application_fee), "enrollment_fee": str(application.enrollment_fee),
                   "mode": application.payment_mode, "received_on": str(application.received_on)}
-        old_fee = Decimal(application.enrollment_fee)
-        fee_changes = values.get("enrollment_fee") is not None and Decimal(values["enrollment_fee"]) != old_fee
+        fee_changes = any(values.get(k) is not None and Decimal(values[k]) != Decimal(getattr(application, k))
+                          for k in ("application_fee", "enrollment_fee"))
         if fee_changes:
             # Refuse before anything changes if the commission on the old fee has already been paid out.
             self._commissions().withdraw_for_application(application, delete=True)
@@ -118,7 +118,7 @@ class ApplicationService(BaseService[Application]):
         self.db.flush()
         self.sync_credit(application)                    # corrected fees move the plot's paid amount too
         if fee_changes:
-            self._commissions().accrue_for_application(application)   # re-accrued on the corrected enrollment fee
+            self._commissions().accrue_for_application(application)   # re-accrued on the corrected fees
         self._audit(AuditAction.UPDATE, application, before=before,
                     after={"application_fee": str(application.application_fee), "enrollment_fee": str(application.enrollment_fee),
                            "mode": application.payment_mode, "received_on": str(application.received_on)},

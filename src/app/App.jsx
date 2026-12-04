@@ -353,7 +353,7 @@ export function App() {
               {role === ROLES.ADMIN && (
                 <AdminDashboard bookings={domain.bookings} pays={domain.payments} receipts={domain.receipts} plots={domain.plots} project={ui.project} go={go} D={(kind, preset) => dispatch(modalOpened({ modal: kind === 'booking' && !preset && hasSession() ? 'application' : kind, preset }))} notify={notify} />
               )}
-              {role === ROLES.ADMIN && <PortfolioInsights go={go} projects={domain.projects} plots={domain.plots} bookings={scoped.bookings} receipts={scoped.receipts} />}
+              {role === ROLES.ADMIN && <PortfolioInsights project={ui.project} go={go} projects={domain.projects} plots={domain.plots} bookings={scoped.bookings} receipts={scoped.receipts} />}
               {role === ROLES.SALES_MANAGER && (
                 <SalesManagerDashboard go={go} D={(kind, preset) => dispatch(modalOpened({ modal: kind === 'booking' && !preset && hasSession() ? 'application' : kind, preset }))} notify={notify} bookings={scoped.bookings} customers={scoped.customers || domain.customers} project={ui.project} />
               )}

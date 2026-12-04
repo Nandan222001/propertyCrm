@@ -99,8 +99,8 @@ def test_a_whole_sale_adds_up_from_agent_to_profit(client, admin_headers, unique
     assert after["collected"] - before["collected"] == D("5500")             # application fee 500 + enrollment fee 5,000
     enrol_rows = [c for c in _rows(client, admin_headers, "commissions") if c["application_id"] == application["id"]]
     assert {c["agent_name"] for c in enrol_rows} == {"Life Sub", "Life Top"}
-    # the enrollment fee (never the application fee) earns commission along the chain: 12% + 8% = 20% of 5,000
-    assert sorted(float(c["gross_amount"]) for c in enrol_rows) == [400.0, 600.0]
+    # both fees earn commission along the chain: 12% + 8% = 20% of 5,500
+    assert sorted(float(c["gross_amount"]) for c in enrol_rows) == [440.0, 660.0]
 
     # ------------------------------------------------ 5. the payment scheme, applied to the corner plot
     scheme = make_plan(client, admin_headers, project["id"], {

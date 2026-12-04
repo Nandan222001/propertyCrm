@@ -1,7 +1,8 @@
 import React from 'react';
 import { Building, Landmark, TrendingUp } from 'lucide-react';
 import { parseAmt } from '../../utils';
-import { exactINR } from '../../utils/dashboardStats';
+import { exactINR, salesStats } from '../../utils/dashboardStats';
+import { useEnrollmentFees } from '../../hooks/useEnrollmentFees';
 
 const money = (n) => exactINR(n).val;
 const LIVE = (b) => !['Pending Approval', 'Rejected', 'Cancelled'].includes(b[7]);
@@ -15,7 +16,12 @@ const stage = (absorption) => (absorption >= 75 ? 'Cash Cow' : absorption >= 50 
  * Portfolio roll-up for the administrator — a read-only summary of the tenant's own projects, plots, bookings and receipts.
  * (Margins/EBITDA need cost data the ERP does not hold, so they are not shown.)
  */
-export function PortfolioInsights({ go, projects = [], plots = [], bookings = [], receipts = [] }) {
+export function PortfolioInsights({ go, projects = [], plots = [], bookings = [], receipts = [], project = 'All projects' }) {
+  // Same basis as the Overview "Pending payments" card: the sidebar project's live bookings, plus fees of still-open applications.
+  const fees = useEnrollmentFees(project);
+  const scopedDeals = salesStats(project === 'All projects' ? bookings : bookings.filter((b) => b[2] === project));
+  const toCollect = Math.max(scopedDeals.sales - scopedDeals.collected - fees.uncredited, 0);
+  const collectedPct = scopedDeals.sales ? Math.round(((scopedDeals.collected + fees.uncredited) / scopedDeals.sales) * 100) : 0;
   const matrix = projects.map((p) => {
     const mine = plots.filter((x) => x[8] === p[0]);
     const units = mine.length || parseAmt(p[2]);
@@ -73,8 +79,8 @@ export function PortfolioInsights({ go, projects = [], plots = [], bookings = []
         </div>
         <div className="mini-stat">
           <small>BOOKED, NOT YET COLLECTED</small>
-          <b className="amber-text">{money(Math.max(booked - cash, 0))}</b>
-          <span className="stat-sub">{booked ? Math.round((cash / booked) * 100) : 0}% of booked value collected</span>
+          <b className="amber-text">{money(toCollect)}</b>
+          <span className="stat-sub">{collectedPct}% of booked value collected</span>
         </div>
       </div>
 
