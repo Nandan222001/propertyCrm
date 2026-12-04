@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { PLOT_LAYOUT, PLOT_MAP_OUTLINE } from '../../data/plotLayout';
 import { PLOT_MAP_LABELS } from '../../data/plotRoads';
+import { PLOT_KHESARA_LINES } from '../../data/plotKhesaraLines';
 import { plotMapKey } from '../../utils/plotNumber';
 
 /**
@@ -177,6 +178,22 @@ export function PlotMap3D({ plots = [], project = 'All projects' }) {
         boundaryMeshes.push(strip, joint);
       });
 
+      // The khesara (parcel) boundaries: the thin yellow lines of the drawing, flat on the map above the plots.
+      const KHESARA = 1.3;                                              // line width, in feet
+      const khesaraMaterial = new THREE.MeshBasicMaterial({ color: 0xe6a700 });
+      const khesaraMeshes = [];
+      PLOT_KHESARA_LINES.forEach((line) => {
+        line.forEach(([x1, z1], i) => {
+          if (i === line.length - 1) return;
+          const [x2, z2] = line[i + 1];
+          const strip = new THREE.Mesh(new THREE.PlaneGeometry(Math.hypot(x2 - x1, z2 - z1), KHESARA), khesaraMaterial);
+          strip.rotation.set(-Math.PI / 2, 0, Math.atan2(-(z2 - z1), x2 - x1));
+          strip.position.set((x1 + x2) / 2, 1.1, (z1 + z2) / 2);
+          scene.add(strip);
+          khesaraMeshes.push(strip);
+        });
+      });
+
       // Road details: the width of each road (red) and the khesara numbers (green), where they are on the drawing.
       const roadLabels = PLOT_MAP_LABELS.map((item) => {
         const { texture, aspect } = roadTexture(item.text, item.kind);
@@ -288,6 +305,8 @@ export function PlotMap3D({ plots = [], project = 'All projects' }) {
         controls?.dispose();
         boundaryMeshes.forEach((mesh) => mesh.geometry.dispose());
         boundaryMaterial.dispose();
+        khesaraMeshes.forEach((mesh) => mesh.geometry.dispose());
+        khesaraMaterial.dispose();
         roadLabels.forEach((mesh) => {
           mesh.geometry.dispose();
           mesh.material.map?.dispose();

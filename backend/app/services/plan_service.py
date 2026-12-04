@@ -22,6 +22,7 @@ from app.services.plan_calculator import (
     build_quote,
     money,
     parse_months,
+    plot_premium,
     plot_total_price,
     validate_terms,
 )
@@ -160,12 +161,18 @@ class PlanService:
             if plot is None or plot.is_deleted:
                 raise NotFoundError("Plot not found")
             price = self.price_of(plot)
+            premium = plot_premium(plot.project, plot) if plot.project else Decimal("0.00")
         elif request.price is not None:
             price = request.price
+            premium = Decimal("0.00")
         else:
             raise BusinessRuleError("Give a plot or a price to calculate on")
         fees = self.fees_before_discount(terms, request.application_id)
-        return build_quote(terms, price, request.booking_date or date.today(), allotment=request.allotment_amount, fees=fees)
+        result = build_quote(terms, price, request.booking_date or date.today(), allotment=request.allotment_amount, fees=fees)
+        # `price` already includes the plot's premium charges (so the total payable does too); show them as their own line.
+        result["premium_amount"] = money(premium)
+        result["base_price"] = money(price - premium)
+        return result
 
     def fees_before_discount(self, terms: PlanTerms, application_id: int | None = None, customer_id: int | None = None) -> Decimal:
         """The application fee + enrollment fee taken off before the discount. A scheme that states them decides (so the
