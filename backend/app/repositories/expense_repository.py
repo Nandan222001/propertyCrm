@@ -58,9 +58,9 @@ class ExpenseRepository(BaseRepository[Expense]):
         return tuple(Decimal(str(v or 0)) for v in row)  # type: ignore[return-value]
 
     def commissions_total(self, date_from: date | None = None, date_to: date | None = None) -> Decimal:
-        """Gross commission accrued on deals, rejected ones excluded (optionally only what accrued in the period)."""
+        """Gross commission accrued on deals, rejected and cancelled ones excluded (optionally only what accrued in the period)."""
         stmt = select(func.coalesce(func.sum(Commission.gross_amount), 0)).where(
-            Commission.is_deleted.is_(False), Commission.status != "REJECTED")
+            Commission.is_deleted.is_(False), Commission.status.notin_(("CANCELLED", "REJECTED")))
         if date_from:
             stmt = stmt.where(func.date(Commission.created_at) >= date_from)
         if date_to:
