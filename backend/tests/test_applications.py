@@ -78,6 +78,21 @@ def test_a_cancelled_application_stops_counting_as_collection(client, admin_head
     assert client.post(f"/api/v1/applications/{made['id']}/cancel", headers=admin_headers, json={"reason": "again"}).status_code in (409, 422)
 
 
+def test_an_open_application_can_be_cancelled_and_deleted_in_one_step(client, admin_headers, agent_approved_customer, available_plot):
+    from decimal import Decimal
+
+    def collected():
+        return Decimal(client.get("/api/v1/expenses/profit-summary", headers=admin_headers).json()["data"]["collected"])
+
+    base = collected()
+    made = apply(client, admin_headers, agent_approved_customer, available_plot).json()["data"]
+    assert collected() - base == Decimal("5500")
+    assert client.delete(f"/api/v1/applications/{made['id']}", headers=admin_headers).status_code == 200
+    assert collected() == base
+    assert made["id"] not in [a["id"] for a in client.get("/api/v1/applications?page_size=200", headers=admin_headers).json()["data"]]
+    assert client.delete(f"/api/v1/applications/{made['id']}", headers=admin_headers).status_code == 404
+
+
 def test_deleting_a_customer_erases_their_application_fees_too(client, admin_headers, unique_email, unique_phone, available_plot):
     from decimal import Decimal
 

@@ -4,6 +4,8 @@ import { api, actions, hasSession } from '../../api';
 import { fmtINR, parseAmt } from '../../utils';
 import { Table } from '../../components/common/DataTable';
 import { Badge } from '../../components/common/Badge';
+import { ConfirmDialog } from '../../components/common/ConfirmDialog';
+import { Trash2 } from 'lucide-react';
 import { BillModal } from '../documents/PrintSheets';
 
 const MODES = ['UPI', 'NEFT', 'RTGS', 'Cheque', 'Cash', 'Card'];
@@ -267,6 +269,7 @@ export function ApplicationsPanel({ project, search, canCreate, canEdit, onNewAp
   const [viewed, setViewed] = useState(null);
   const [editing, setEditing] = useState(null);
   const [cancelling, setCancelling] = useState(null);
+  const [deleting, setDeleting] = useState(null);
   const [rows, setRows] = useState(null);
 
   const load = useCallback(async () => {
@@ -306,6 +309,9 @@ export function ApplicationsPanel({ project, search, canCreate, canEdit, onNewAp
               {canEdit && a.status === 'OPEN' && (
                 <button className="icon-action" onClick={() => setCancelling(a)} title="Cancel this application — its fees stop counting"><X size={14} /></button>
               )}
+              {canEdit && a.status !== 'ALLOTTED' && (
+                <button className="icon-action" onClick={() => setDeleting(a)} title={a.status === 'OPEN' ? 'Cancel and delete this application' : 'Delete this application'}><Trash2 size={14} /></button>
+              )}
               {canEdit && a.status !== 'CANCELLED' && (
                 <button className="icon-action" onClick={() => setEditing(a)} title="Edit this application receipt (correct a mistake)"><Edit2 size={14} /></button>
               )}
@@ -320,6 +326,24 @@ export function ApplicationsPanel({ project, search, canCreate, canEdit, onNewAp
         <CancelApplicationModal
           application={cancelling} close={() => setCancelling(null)} notify={notify}
           saved={() => { setCancelling(null); load(); window.dispatchEvent(new Event('erp:applications-changed')); }}
+        />
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title={deleting.status === 'OPEN' ? 'Cancel and delete application' : 'Delete application'}
+          message={deleting.status === 'OPEN'
+            ? `Do you want to cancel and delete application ${deleting.receipt_number} (${deleting.customer_name || 'customer'}, ₹${fmtINR(Number(deleting.total))})? Its fees and the agent's commission stop counting. This cannot be undone.`
+            : `Delete the cancelled application ${deleting.receipt_number}? This cannot be undone.`}
+          confirmLabel={deleting.status === 'OPEN' ? 'Cancel and delete' : 'Delete'}
+          onConfirm={async () => {
+            try {
+              await api.applications.remove(deleting.id);
+              notify(`Application ${deleting.receipt_number} deleted`);
+              load(); window.dispatchEvent(new Event('erp:applications-changed'));
+              return '';
+            } catch (error) { return error.message || 'Could not delete the application.'; }
+          }}
+          onCancel={() => setDeleting(null)}
         />
       )}
       {editing && <EditApplicationModal application={editing} close={() => setEditing(null)} notify={notify} saved={() => { setEditing(null); load(); window.dispatchEvent(new Event('erp:applications-changed')); }} />}

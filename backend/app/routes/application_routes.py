@@ -38,3 +38,9 @@ def update_application(application_id: int, payload: ApplicationUpdate, service:
 def cancel_application(application_id: int, payload: PaymentCancel, service: controller.ApplicationServiceDep,
                        _: Annotated[None, Depends(require(Permission.PAYMENT_APPROVE))] = None):
     return controller.cancel_application(application_id, payload.reason, service)
+
+
+@router.delete("/applications/{application_id}", summary="Cancel (if open) and delete an application with no plot against it")
+def delete_application(application_id: int, service: controller.ApplicationServiceDep,
+                       _: Annotated[None, Depends(require(Permission.PAYMENT_APPROVE))] = None):
+    return controller.delete_application(application_id, service)

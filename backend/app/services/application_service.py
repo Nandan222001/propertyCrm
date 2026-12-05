@@ -141,6 +141,22 @@ class ApplicationService(BaseService[Application]):
                     summary=f"Application {application.receipt_number} cancelled: {reason}")
         return application
 
+    def delete_application(self, application_id: int) -> None:
+        """Remove an application that has no plot against it. An open one is cancelled first (its fees and commissions
+        stop counting), then it is deleted."""
+        if not self.actor.can(Permission.PAYMENT_APPROVE):
+            raise PermissionDeniedError("Only an approver can delete an application")
+        application = self.applications.get_or_404(application_id)
+        if application.status == "ALLOTTED":
+            raise BusinessRuleError("A plot is allotted against this application — cancel or delete that booking first")
+        if application.status == "OPEN":
+            self._commissions().withdraw_for_application(application, delete=False)
+            application.status = "CANCELLED"
+        self._audit(AuditAction.DELETE, application, before={"status": application.status},
+                    summary=f"Application {application.receipt_number} cancelled and deleted")
+        application.soft_delete(self.actor.name)
+        self.db.flush()
+
     def sync_credit(self, application: Application, booking=None) -> None:
         """Count the customer's fees (application + enrollment) towards the plot they are allotted: the booking's paid
         amount goes up by them and its pending amount down. An open, cancelled or released application credits

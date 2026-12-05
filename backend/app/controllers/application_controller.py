@@ -35,6 +35,11 @@ def cancel_application(application_id: int, reason: str, service: ApplicationSer
                    f"Application {application.receipt_number} cancelled")
 
 
+def delete_application(application_id: int, service: ApplicationServiceDep) -> dict:
+    service.delete_application(application_id)
+    return success(None, "Application deleted")
+
+
 def create_application(payload: ApplicationCreate, service: ApplicationServiceDep) -> dict:
     application = service.record(payload)
     return success(service.serialise(application).model_dump(mode="json"),
