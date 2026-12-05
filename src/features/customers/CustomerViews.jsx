@@ -119,7 +119,7 @@ export function CustomerProfile({
     if (!hasSession() || typeof customer.id !== 'number') { setApplications([]); return undefined; }
     let live = true;
     const load = () => api.applications.list({ page_size: 200 })
-      .then((r) => live && setApplications((r.data || []).filter((a) => a.customer_id === customer.id)))
+      .then((r) => live && setApplications((r.data || []).filter((a) => a.customer_id === customer.id && a.status !== 'CANCELLED')))
       .catch(() => live && setApplications([]));
     load();
     window.addEventListener('erp:applications-changed', load);
