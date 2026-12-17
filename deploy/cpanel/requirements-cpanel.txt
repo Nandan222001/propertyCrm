@@ -1,0 +1,3 @@
+# Backend dependencies for cPanel "Setup Python App" (Passenger speaks WSGI, the API is ASGI).
+-r requirements.txt
+a2wsgi==1.10.11   # wraps the FastAPI (ASGI) app so Passenger can serve it

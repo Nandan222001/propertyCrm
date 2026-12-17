@@ -202,10 +202,11 @@ class Settings(BaseSettings):
         if self.DB_SSL_CA:
             args["ssl"] = {"ca": self.DB_SSL_CA, "check_hostname": self.DB_SSL_MODE == "verify_identity"}
         # Kill runaway statements at the server, not just in the app pool.
-        args["init_command"] = (
-            f"SET SESSION sql_mode='STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION',"
-            f" SESSION MAX_EXECUTION_TIME={self.DB_STATEMENT_TIMEOUT_MS}"
-        )
+        init = "SET SESSION sql_mode='STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION'"
+        if self.DB_STATEMENT_TIMEOUT_MS > 0:
+            # MySQL only: MariaDB (common on shared hosting) has no MAX_EXECUTION_TIME — set the timeout to 0 there.
+            init += f", SESSION MAX_EXECUTION_TIME={self.DB_STATEMENT_TIMEOUT_MS}"
+        args["init_command"] = init
         return args
 
     def new_correlation_id(self) -> str:

@@ -51,3 +51,6 @@ crash.log
 .idea/
 .vscode/
 *.swp
+
+# cPanel deploy settings (local only)
+deploy/cpanel/deploy.env
