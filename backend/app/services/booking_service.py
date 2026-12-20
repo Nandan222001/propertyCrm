@@ -425,7 +425,20 @@ class BookingService(BaseService[Booking]):
                               instrument_date=booking.token_payment_instrument_date,
                               received_on=booking.token_payment_received_on, payment_type="Allotment", notes="Token receipt on approval")
             )
+        self._accrue_earlier_payments(booking)
         return booking
+
+    def _accrue_earlier_payments(self, booking: Booking) -> None:
+        """Payments received while the booking waited for approval earn their commission once it is approved.
+
+        A commission accrues only on a confirmed booking, so without this the agent never earned on money taken before
+        approval. Idempotent: a payment that already has its commission is skipped."""
+        from app.services.payment_service import PaymentService
+
+        service = PaymentService(self.db, self.actor)
+        for payment in self.payments.list(filters={"booking_id": booking.id}, limit=1000):
+            if payment.status != "CANCELLED" and not getattr(payment, "is_deleted", 0):
+                service._maybe_create_commission(booking, payment)
 
     def _tell_agent(self, booking: Booking, outcome: str, severity: str) -> None:
         """The booking's own agent hears the decision; no other agent does."""

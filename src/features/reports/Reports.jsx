@@ -83,10 +83,16 @@ export function Reports({ notify, role, bookings = [], payments = [], plots = []
     ]));
   }, [data, dateRange, reportProject]);
 
+  // A commission is earned only on approved bookings' payments and on agents' application fees, so an empty
+  // commission report says why rather than only "try a wider scope".
+  const emptyMessage = (title, key) => (key === 'tax'
+    ? `${title}: no commissions for ${reportProject} · ${dateRange}. Commission is earned once a booking with an agent is approved (Confirmed), on every payment received, and on application / enrollment fees taken by an agent.`
+    : `${title}: no records for ${reportProject} · ${dateRange}. Try a wider scope.`);
+
   const download = (title, key) => {
     const report = reports[key];
     if (report.rows.length === 0) {
-      notify(`${title}: no records for ${reportProject} · ${dateRange}. Try a wider scope.`);
+      notify(emptyMessage(title, key));
       return;
     }
     downloadCsv(report.filename, report.rows, report.headers);
@@ -97,7 +103,7 @@ export function Reports({ notify, role, bookings = [], payments = [], plots = []
   const [printing, setPrinting] = useState(null);   // { title, key }
   const printReport = (title, key) => {
     if (reports[key].rows.length === 0) {
-      notify(`${title}: no records for ${reportProject} · ${dateRange}. Try a wider scope.`);
+      notify(emptyMessage(title, key));
       return;
     }
     setPrinting({ title, key });

@@ -165,3 +165,33 @@ def test_only_the_owner_or_admin_can_add_agents_to_a_team(client, admin_headers,
     ok = _add(client, admin_headers, "Admin Placed Agent", unique_phone, "0.001", parent_agent_id=other["id"])
     assert ok.status_code == 201, ok.text
     assert ok.json()["data"]["parent_agent_id"] == other["id"]
+
+
+def test_payments_taken_before_approval_earn_commission_once_the_booking_is_approved(
+        client, admin_headers, agent_headers, unique_phone, available_plot):
+    customer = client.post("/api/v1/customers", headers=agent_headers, json={
+        "name": "Early Payer", "email": f"{uuid.uuid4().hex[:8]}@example.demo", "phone": "8" + unique_phone[1:],
+        "city": "Patna", "pincode": "800025", "consent_given": True})
+    assert customer.status_code == 201, customer.text
+    customer = customer.json()["data"]
+    assert client.post(f"/api/v1/customers/{customer['id']}/decision", headers=admin_headers,
+                       json={"status": "APPROVED", "reason": "KYC"}).status_code == 200
+    booking = client.post("/api/v1/bookings", headers=agent_headers, json={
+        "customer_id": customer["id"], "plot_id": available_plot["id"],
+        "final_price": available_plot["price"], "token_amount": "0"}).json()["data"]
+    paid = client.post("/api/v1/payments", headers=admin_headers, json={
+        "booking_id": booking["id"], "amount": "50000", "mode": "CASH"})
+    assert paid.status_code == 201, paid.text
+
+    def earned():
+        rows = client.get("/api/v1/commissions", headers=admin_headers, params={"page_size": 200}).json()["data"]
+        return [c for c in rows if c["booking_id"] == booking["id"]]
+
+    assert earned() == []          # nothing accrues while the booking waits for approval
+    assert client.post(f"/api/v1/bookings/{booking['id']}/approve", headers=admin_headers,
+                       json={"reason": "ok"}).status_code == 200
+    rows = earned()
+    assert rows and {c["payment_id"] for c in rows} == {paid.json()["data"]["id"]}
+    assert all(float(c["deal_value"]) == 50000.0 for c in rows)
+    # Approving is the only time this happens: nothing is accrued twice.
+    assert len(earned()) == len(rows)
