@@ -26,7 +26,7 @@ const REPORTS = [
   ['Expense Report', 'Company expenses by category, date and payee', 'expense', 'Not project-wise'],
   ['Accounts Receivable Aging', '0-30, 31-60, 61-90, 90+ days debtor schedule and demand notices', 'accounts', 'Uses project'],
   ['Project Inventory Absorption', 'Plots sold, reserved, hold and unsold yield analysis', 'inventory', 'Uses project'],
-  ['TDS & Commission Payroll', 'Agent commissions, tax withholding, and bank transfer ledger', 'tax', 'Uses project · TDS rate from Administration'],
+  ['TDS & Commission Payroll', 'Agent commissions, tax withholding, and bank transfer ledger', 'tax', 'Uses scope + project · TDS rate from Administration'],
 ];
 
 export function Reports({ notify, role, bookings = [], payments = [], plots = [], projects: projectList = [], project: activeProject = 'All projects', onExport }) {
@@ -39,14 +39,32 @@ export function Reports({ notify, role, bookings = [], payments = [], plots = []
   const [commissionsLoaded, setCommissionsLoaded] = useState(!hasSession() || pageCache.has('report-commissions'));
   useEffect(() => {
     if (!hasSession()) return;
-    api.commissions.list({ page_size: 200 })
-      .then((response) => {
+    let cancelled = false;
+    // Every page of commissions (one is earned per payment, so there can be more than one page of 200).
+    const loadAll = async () => {
+      const all = [];
+      for (let page = 1; page <= 50; page += 1) {
+        const response = await api.commissions.list({ page, page_size: 200 });
+        all.push(...(response.data || []));
+        if (!response.meta?.has_next) break;
+      }
+      return all;
+    };
+    loadAll()
+      .then((list) => {
+        if (cancelled) return;
         const byId = new Map(bookings.filter((b) => typeof b[10] === 'number').map((b) => [b[10], b]));
-        setLiveCommissions(pageCache.set('report-commissions', (response.data || []).map((c) => toRow(c, byId))));
+        setLiveCommissions(pageCache.set('report-commissions', list.map((c) => toRow(c, byId))));
         setCommissionsLoaded(true);
       })
-      .catch(() => { setLiveCommissions([]); setCommissionsLoaded(true); });
-  }, [bookings]);
+      .catch((error) => {
+        if (cancelled) return;
+        setLiveCommissions([]);
+        setCommissionsLoaded(true);
+        notify(`Could not load commissions for the report: ${error.message}`);
+      });
+    return () => { cancelled = true; };
+  }, [bookings]); // eslint-disable-line react-hooks/exhaustive-deps
   usePageLoading('reports', !commissionsLoaded);
   // Expenses (live only; a role without access simply gets an empty report).
   const [expenses, setExpenses] = useState([]);

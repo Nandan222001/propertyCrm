@@ -105,7 +105,7 @@ export const toRow = (c, bookingById) => {
   const booking = bookingById.get(c.booking_id);
   return [
     // A commission earned on an enrollment fee has no booking yet: it names the project and says what it was earned on.
-    c.agent_name || '—', booking?.[2] || c.project_name || '—', booking?.[3] || (c.application_id ? 'Enrollment fee' : '—'), fmtINR(c.deal_value),
+    c.agent_name || '—', booking?.[2] || c.project_name || '—', booking?.[3] || c.plot_number || (c.application_id ? 'Enrollment fee' : '—'), fmtINR(c.deal_value),
     `${Number((Number(c.rate) * 100).toFixed(2))}%`, fmtINR(c.gross_amount), STATUS_LABEL(c.status), c.id,
     c.booking_id ?? null, c.received_on || c.created_at || '', Number(c.rate), Number(c.deal_value), Number(c.gross_amount),
     c.is_override ? (c.source_agent_name || 'a sub-agent') : '',

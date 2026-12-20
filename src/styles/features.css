@@ -88,6 +88,23 @@
 .report-sheet-table tfoot td{font-weight:800;background:#f4f5f8}
 .report-sheet-table tr{break-inside:avoid;page-break-inside:avoid}
 .report-sheet-table thead{display:table-header-group}
+/* Report sheets are wide (up to 11 columns): their modal is wider on screen, and they print on a landscape A4 page that
+   the whole table fits on — no scrollbar, no clipped right-hand columns. */
+.print-modal:has(.report-sheet){width:min(1180px,100%)}
+.report-sheet-title{flex:none;max-width:45%}
+.report-sheet-title b{white-space:nowrap}
+.report-sheet-table th{color:#555;font-size:10.5px;letter-spacing:0;text-transform:none;white-space:nowrap}
+@page report{size:A4 landscape;margin:8mm}
+@media print{
+  .report-sheet{page:report;overflow:visible!important;padding:0!important}
+  .report-sheet-table{width:100%!important;table-layout:auto;font-size:8.5px}
+  .report-sheet-table th,.report-sheet-table td{padding:3px 4px;overflow-wrap:anywhere}
+  .report-sheet .report-sheet-table td{font-size:9px;color:#111}
+  .report-sheet .report-sheet-table th{font-size:8.5px;white-space:normal}
+  .report-sheet-table .num{white-space:nowrap}
+  .report-sheet-head h2{font-size:14px}
+  .report-sheet-head p,.report-sheet-title{font-size:10px}
+}
 
 /* cash-book style expense statement */
 .cashbook-sheet{background:#fff;color:#111;font-family:'DM Sans',Arial,sans-serif;padding:0 0 18px;overflow-x:auto}

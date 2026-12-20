@@ -117,6 +117,9 @@ class CommissionResponse(TimestampedResponse):
     #: Set when the commission was earned on an application's enrollment fee (project_name tells which project).
     application_id: int | None = None
     project_name: str | None = None
+    #: The plot and booking the commission was earned on (None for an enrollment-fee commission).
+    plot_number: str | None = None
+    booking_number: str | None = None
     #: Set when this is a team override: the sub-agent whose deal earned it.
     source_agent_id: int | None = None
     source_agent_name: str | None = None

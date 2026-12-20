@@ -92,16 +92,17 @@ export function buildReport(key, data, { period = 'All time', project = 'All pro
   }
 
   // tax: TDS & commission payroll
+  // One row per commission earned (per payment received), in the chosen scope; a cancelled commission is not payable.
   const rows = data.commissions
-    .filter((c) => inProject(c[1], project))
+    .filter((c) => inProject(c[1], project) && inPeriod(c[9], range) && String(c[6]).toUpperCase() !== 'CANCELLED')
     .map((c) => {
       const amount = parseAmt(c[5]);
       const tds = Math.round(amount * (Number(tdsRate) / 100));
-      return [c[0], c[1], c[2], c[3], c[4], amount, `${tdsRate}%`, tds, amount - tds, c[6]];
+      return [c[0], c[1], c[2], c[9] ? String(c[9]).slice(0, 10) : '', c[3], c[4], amount, `${tdsRate}%`, tds, amount - tds, c[6]];
     });
   return {
     filename: `tds-commission-payroll-${stamp}`,
-    headers: ['Agent', 'Project', 'Plot', 'Deal value', 'Slab', 'Commission', 'TDS rate', 'TDS withheld', 'Net payable', 'Status'],
+    headers: ['Agent', 'Project', 'Plot', 'Received on', 'Deal value', 'Slab', 'Commission', 'TDS rate', 'TDS withheld', 'Net payable', 'Status'],
     rows,
   };
 }

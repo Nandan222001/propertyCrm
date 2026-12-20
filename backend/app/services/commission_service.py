@@ -77,15 +77,22 @@ class CommissionService(BaseService[Commission]):
         from app.models.payment import Agent, Payment
 
         from app.models.application import Application
+        from app.models.booking import Booking
 
         payment = self.db.get(Payment, commission.payment_id) if commission.payment_id else None
         source = self.db.get(Agent, commission.source_agent_id) if commission.source_agent_id else None
         application = self.db.get(Application, commission.application_id) if commission.application_id else None
         received_on = payment.received_on if payment is not None else (application.received_on if application is not None else None)
+        # Every commission names its project and plot, so a report can filter by project without needing the
+        # booking in the browser's own (scoped, paged) booking list.
+        booking = self.db.get(Booking, commission.booking_id) if commission.booking_id else None
+        project = booking.project if booking is not None else (application.project if application is not None else None)
         return CommissionResponse(
             received_on=received_on,
             application_id=commission.application_id,
-            project_name=application.project.name if application is not None and application.project else None,
+            project_name=project.name if project is not None else None,
+            plot_number=booking.plot.plot_number if booking is not None and booking.plot is not None else None,
+            booking_number=booking.booking_number if booking is not None else None,
             id=commission.id,
             public_id=commission.public_id,
             agent_id=commission.agent_id,

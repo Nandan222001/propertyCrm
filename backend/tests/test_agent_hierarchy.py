@@ -95,6 +95,9 @@ def test_a_deal_pays_only_the_sellers_chain_and_never_more_than_the_pool(
     assert {k for k, v in mine.items() if v["is_override"]} == {"Second Agent", "S. Patel"}
     assert all(v["source_agent_name"] == "Third Agent" for v in mine.values())
     assert sum(float(v["rate"]) for v in mine.values()) <= 0.20 + 1e-9
+    # Each commission names its project, plot and booking (reports filter on them without the booking list).
+    assert all(v["project_name"] and v["plot_number"] == available_plot["plot_number"]
+               and v["booking_number"] == booking["booking_number"] for v in mine.values())
 
     # Paying again accrues once per person on the selling chain, never twice.
     assert client.post("/api/v1/payments", headers=admin_headers, json={
