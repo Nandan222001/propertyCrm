@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
-  LayoutDashboard, Map, ClipboardList, Wallet, Users, Handshake, Percent,
+  LayoutDashboard, ClipboardList, Wallet, Users, Handshake, Percent,
   ChartNoAxesCombined, FolderOpen, Bell, Settings, Shield, Search, Plus,
   Download, ChevronDown, ChevronRight, Menu, X, ArrowUpRight, MoreHorizontal,
   CalendarDays, Building2, House, Receipt, FileText, Clock3, CheckCircle2,
@@ -202,10 +202,10 @@ function ReportSheet({ title, reportKey, report, scope }) {
         </div>
       </header>
       <table className="report-sheet-table">
-        <thead><tr>{report.headers.map((h) => <th key={h} className={MONEY.has(h) ? 'num' : ''}>{h}</th>)}</tr></thead>
+        <thead><tr>{report.headers.map((h) => <th key={h} className={MONEY.has(h) || COUNT.has(h) ? 'num' : ''}>{h}</th>)}</tr></thead>
         <tbody>
           {report.rows.map((row, i) => (
-            <tr key={i}>{row.map((value, j) => <td key={j} className={MONEY.has(report.headers[j]) ? 'num' : ''}>{cell(report.headers[j], value)}</td>)}</tr>
+            <tr key={i}>{row.map((value, j) => <td key={j} className={MONEY.has(report.headers[j]) || COUNT.has(report.headers[j]) ? 'num' : ''}>{cell(report.headers[j], value)}</td>)}</tr>
           ))}
         </tbody>
         {sums.length > 0 && (
