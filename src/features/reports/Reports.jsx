@@ -26,6 +26,7 @@ const REPORTS = [
   ['Expense Report', 'Company expenses by category, date and payee', 'expense', 'Not project-wise'],
   ['Accounts Receivable Aging', '0-30, 31-60, 61-90, 90+ days debtor schedule and demand notices', 'accounts', 'Uses project'],
   ['Project Inventory Absorption', 'Plots sold, reserved, hold and unsold yield analysis', 'inventory', 'Uses project'],
+  ['Agent Commission Summary', 'Every agent: bookings, sale value, commission earned, TDS, paid out and still to pay', 'agents', 'Uses scope + project · TDS rate from Administration'],
   ['TDS & Commission Payroll', 'Agent commissions, tax withholding, and bank transfer ledger', 'tax', 'Uses scope + project · TDS rate from Administration'],
 ];
 
@@ -66,6 +67,12 @@ export function Reports({ notify, role, bookings = [], payments = [], plots = []
     return () => { cancelled = true; };
   }, [bookings]); // eslint-disable-line react-hooks/exhaustive-deps
   usePageLoading('reports', !commissionsLoaded);
+  // Agents (live only): the agent-wise summary lists every agent, also those who have earned nothing yet.
+  const [agents, setAgents] = useState([]);
+  useEffect(() => {
+    if (!hasSession()) return;
+    api.agents.list({ page_size: 200 }).then((r) => setAgents(r.data || [])).catch(() => setAgents([]));
+  }, []);
   // Expenses (live only; a role without access simply gets an empty report).
   const [expenses, setExpenses] = useState([]);
   useEffect(() => {
@@ -73,8 +80,8 @@ export function Reports({ notify, role, bookings = [], payments = [], plots = []
     api.expenses.list({ page_size: 200 }).then((r) => setExpenses(r.data || [])).catch(() => setExpenses([]));
   }, []);
   const data = useMemo(
-    () => ({ bookings, payments, plots, commissions: liveCommissions ?? [], expenses }),
-    [bookings, payments, plots, liveCommissions, expenses],
+    () => ({ bookings, payments, plots, commissions: liveCommissions ?? [], expenses, agents }),
+    [bookings, payments, plots, liveCommissions, expenses, agents],
   );
   const reports = useMemo(() => {
     const tdsRate = getSettings().tax.tdsRate;
@@ -85,7 +92,7 @@ export function Reports({ notify, role, bookings = [], payments = [], plots = []
 
   // A commission is earned only on approved bookings' payments and on agents' application fees, so an empty
   // commission report says why rather than only "try a wider scope".
-  const emptyMessage = (title, key) => (key === 'tax'
+  const emptyMessage = (title, key) => (key === 'tax' || key === 'agents'
     ? `${title}: no commissions for ${reportProject} · ${dateRange}. Commission is earned once a booking with an agent is approved (Confirmed), on every payment received, and on application / enrollment fees taken by an agent.`
     : `${title}: no records for ${reportProject} · ${dateRange}. Try a wider scope.`);
 
@@ -165,13 +172,17 @@ export function Reports({ notify, role, bookings = [], payments = [], plots = []
 }
 
 /** Reports that can be printed, and which columns are summed in the totals row. */
-const PRINTABLE = ['sales', 'expense', 'tax'];
+const PRINTABLE = ['sales', 'expense', 'agents', 'tax'];
 const TOTAL_COLUMNS = {
+  agents: ['Bookings', 'Pending approval', 'Sale value', 'Collected', 'Commission earned', 'TDS', 'Net payable', 'Paid out', 'Still to pay'],
   sales: ['Value', 'Paid', 'Balance'],
   expense: ['Amount'],
   tax: ['Deal value', 'Commission', 'TDS withheld', 'Net payable'],
 };
-const MONEY = new Set(['Value', 'Paid', 'Balance', 'Amount', 'Deal value', 'Commission', 'TDS withheld', 'Net payable']);
+const MONEY = new Set(['Value', 'Paid', 'Balance', 'Amount', 'Deal value', 'Commission', 'TDS withheld', 'Net payable',
+  'Sale value', 'Collected', 'Commission earned', 'TDS', 'Paid out', 'Still to pay']);
+/** Summed columns that are counts, not rupees. */
+const COUNT = new Set(['Bookings', 'Pending approval']);
 
 function ReportSheet({ title, reportKey, report, scope }) {
   const key = reportKey;
@@ -202,7 +213,8 @@ function ReportSheet({ title, reportKey, report, scope }) {
             <tr>
               {report.headers.map((h, j) => {
                 const sum = sums.find(([index]) => index === j);
-                return <td key={h} className={MONEY.has(h) ? 'num' : ''}>{j === 0 ? 'Total' : sum ? `Rs. ${fmtINR(report.rows.reduce((t, row) => t + parseAmt(row[j]), 0))}` : ''}</td>;
+                const total = sum ? report.rows.reduce((t, row) => t + parseAmt(row[j]), 0) : 0;
+                return <td key={h} className={MONEY.has(h) || COUNT.has(h) ? 'num' : ''}>{j === 0 ? 'Total' : !sum ? '' : COUNT.has(h) ? total : `Rs. ${fmtINR(total)}`}</td>;
               })}
             </tr>
           </tfoot>

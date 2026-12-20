@@ -91,6 +91,51 @@ export function buildReport(key, data, { period = 'All time', project = 'All pro
     };
   }
 
+  if (key === 'agents') {
+    // Agent-wise commission: every agent (also those with nothing earned yet), their bookings and what they have earned.
+    const byAgent = new Map();
+    const row = (name) => {
+      const k = String(name || '—').trim().toUpperCase();
+      if (!byAgent.has(k)) byAgent.set(k, { name: name || '—', code: '', rate: '', bookings: 0, pending: 0, value: 0, collected: 0, gross: 0, paid: 0 });
+      return byAgent.get(k);
+    };
+    (data.agents || []).forEach((a) => {
+      const r = row(a.name);
+      r.code = a.code || '';
+      r.rate = a.commission_rate != null ? `${Number((Number(a.commission_rate) * 100).toFixed(2))}%` : '';
+    });
+    data.bookings
+      .filter((b) => b[8] && b[8] !== '—' && inProject(b[2], project) && inPeriod(b[4], range)
+        && !/cancel|reject/i.test(String(b[7])))
+      .forEach((b) => {
+        const r = row(b[8]);
+        r.bookings += 1;
+        if (/pending/i.test(String(b[7]))) r.pending += 1;
+        r.value += parseAmt(b[5]);
+        r.collected += parseAmt(b[6]);
+      });
+    data.commissions
+      .filter((c) => inProject(c[1], project) && inPeriod(c[9], range) && String(c[6]).toUpperCase() !== 'CANCELLED')
+      .forEach((c) => {
+        const r = row(c[0]);
+        const gross = parseAmt(c[5]);
+        r.gross += gross;
+        if (String(c[6]).toUpperCase() === 'PAID') r.paid += gross - Math.round(gross * (Number(tdsRate) / 100));
+      });
+    const rows = [...byAgent.values()]
+      .sort((a, b) => b.gross - a.gross || b.value - a.value || a.name.localeCompare(b.name))
+      .map((r) => {
+        const tds = Math.round(r.gross * (Number(tdsRate) / 100));
+        const net = r.gross - tds;
+        return [r.name, r.code, r.rate, r.bookings, r.pending, r.value, r.collected, r.gross, tds, net, r.paid, net - r.paid];
+      });
+    return {
+      filename: `agent-commission-summary-${stamp}`,
+      headers: ['Agent', 'Code', 'Rate', 'Bookings', 'Pending approval', 'Sale value', 'Collected', 'Commission earned', 'TDS', 'Net payable', 'Paid out', 'Still to pay'],
+      rows,
+    };
+  }
+
   // tax: TDS & commission payroll
   // One row per commission earned (per payment received), in the chosen scope; a cancelled commission is not payable.
   const rows = data.commissions
