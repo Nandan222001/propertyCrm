@@ -92,15 +92,22 @@ export function buildReport(key, data, { period = 'All time', project = 'All pro
   }
 
   if (key === 'agents') {
-    // Agent-wise commission: every agent (also those with nothing earned yet), their bookings and what they have earned.
+    // Agent-wise commission: every agent (also those with nothing earned yet), their bookings, what they have earned
+    // and what has been paid to them. A commission is paid by recording an "Agent payout" expense for the agent, so
+    // "Paid out" is the sum of those expenses — the same figure the payout form shows.
     const byAgent = new Map();
-    const row = (name) => {
-      const k = String(name || '—').trim().toUpperCase();
-      if (!byAgent.has(k)) byAgent.set(k, { name: name || '—', code: '', rate: '', bookings: 0, pending: 0, value: 0, collected: 0, gross: 0, paid: 0 });
+    const keyOf = (id, name) => (id != null ? `id:${id}` : `name:${String(name || '—').trim().toUpperCase()}`);
+    const nameKey = new Map();          // agent name -> key, for bookings (which name the agent only)
+    const row = (id, name) => {
+      const k = id != null ? keyOf(id) : (nameKey.get(String(name || '').trim().toUpperCase()) || keyOf(null, name));
+      if (!byAgent.has(k)) {
+        byAgent.set(k, { name: name || '—', code: '', rate: '', bookings: 0, pending: 0, value: 0, collected: 0, gross: 0, tds: 0, net: 0, paid: 0 });
+        if (name) nameKey.set(String(name).trim().toUpperCase(), k);
+      }
       return byAgent.get(k);
     };
     (data.agents || []).forEach((a) => {
-      const r = row(a.name);
+      const r = row(a.id, a.name);
       r.code = a.code || '';
       r.rate = a.commission_rate != null ? `${Number((Number(a.commission_rate) * 100).toFixed(2))}%` : '';
     });
@@ -108,27 +115,30 @@ export function buildReport(key, data, { period = 'All time', project = 'All pro
       .filter((b) => b[8] && b[8] !== '—' && inProject(b[2], project) && inPeriod(b[4], range)
         && !/cancel|reject/i.test(String(b[7])))
       .forEach((b) => {
-        const r = row(b[8]);
+        const r = row(null, b[8]);
         r.bookings += 1;
         if (/pending/i.test(String(b[7]))) r.pending += 1;
         r.value += parseAmt(b[5]);
         r.collected += parseAmt(b[6]);
       });
     data.commissions
-      .filter((c) => inProject(c[1], project) && inPeriod(c[9], range) && String(c[6]).toUpperCase() !== 'CANCELLED')
+      .filter((c) => inProject(c[1], project) && inPeriod(c[9], range) && !/^(CANCELLED|REJECTED)$/i.test(String(c[6])))
       .forEach((c) => {
-        const r = row(c[0]);
+        const r = row(c[16] ?? null, c[0]);
         const gross = parseAmt(c[5]);
+        const tds = c[17] != null ? Number(c[17]) : Math.round(gross * (Number(tdsRate) / 100));
         r.gross += gross;
-        if (String(c[6]).toUpperCase() === 'PAID') r.paid += gross - Math.round(gross * (Number(tdsRate) / 100));
+        r.tds += tds;
+        r.net += c[18] != null ? Number(c[18]) : gross - tds;
       });
+    (data.expenses || [])
+      .filter((e) => e.category === 'Agent payout' && !e.is_deleted && inPeriod(e.expense_date, range))
+      .forEach((e) => { row(e.agent_id ?? null, e.agent_name || e.paid_to).paid += parseAmt(e.amount); });
+    const round = (n) => Math.round(n * 100) / 100;
     const rows = [...byAgent.values()]
       .sort((a, b) => b.gross - a.gross || b.value - a.value || a.name.localeCompare(b.name))
-      .map((r) => {
-        const tds = Math.round(r.gross * (Number(tdsRate) / 100));
-        const net = r.gross - tds;
-        return [r.name, r.code, r.rate, r.bookings, r.pending, r.value, r.collected, r.gross, tds, net, r.paid, net - r.paid];
-      });
+      .map((r) => [r.name, r.code, r.rate, r.bookings, r.pending, r.value, r.collected, round(r.gross), round(r.tds),
+        round(r.net), round(r.paid), round(Math.max(r.net - r.paid, 0))]);
     return {
       filename: `agent-commission-summary-${stamp}`,
       headers: ['Agent', 'Code', 'Rate', 'Bookings', 'Pending approval', 'Sale value', 'Collected', 'Commission earned', 'TDS', 'Net payable', 'Paid out', 'Still to pay'],
@@ -139,10 +149,10 @@ export function buildReport(key, data, { period = 'All time', project = 'All pro
   // tax: TDS & commission payroll
   // One row per commission earned (per payment received), in the chosen scope; a cancelled commission is not payable.
   const rows = data.commissions
-    .filter((c) => inProject(c[1], project) && inPeriod(c[9], range) && String(c[6]).toUpperCase() !== 'CANCELLED')
+    .filter((c) => inProject(c[1], project) && inPeriod(c[9], range) && !/^(CANCELLED|REJECTED)$/i.test(String(c[6])))
     .map((c) => {
       const amount = parseAmt(c[5]);
-      const tds = Math.round(amount * (Number(tdsRate) / 100));
+      const tds = c[17] != null ? Number(c[17]) : Math.round(amount * (Number(tdsRate) / 100));
       return [c[0], c[1], c[2], c[9] ? String(c[9]).slice(0, 10) : '', c[3], c[4], amount, `${tdsRate}%`, tds, amount - tds, c[6]];
     });
   return {

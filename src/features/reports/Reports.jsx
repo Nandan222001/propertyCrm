@@ -26,7 +26,7 @@ const REPORTS = [
   ['Expense Report', 'Company expenses by category, date and payee', 'expense', 'Not project-wise'],
   ['Accounts Receivable Aging', '0-30, 31-60, 61-90, 90+ days debtor schedule and demand notices', 'accounts', 'Uses project'],
   ['Project Inventory Absorption', 'Plots sold, reserved, hold and unsold yield analysis', 'inventory', 'Uses project'],
-  ['Agent Commission Summary', 'Every agent: bookings, sale value, commission earned, TDS, paid out and still to pay', 'agents', 'Uses scope + project · TDS rate from Administration'],
+  ['Agent Commission Summary', 'Every agent: bookings, sale value, commission earned, TDS, paid out (Agent payout expenses) and still to pay', 'agents', 'Uses scope + project · paid out: all projects'],
   ['TDS & Commission Payroll', 'Agent commissions, tax withholding, and bank transfer ledger', 'tax', 'Uses scope + project · TDS rate from Administration'],
 ];
 
@@ -77,7 +77,15 @@ export function Reports({ notify, role, bookings = [], payments = [], plots = []
   const [expenses, setExpenses] = useState([]);
   useEffect(() => {
     if (!hasSession()) return;
-    api.expenses.list({ page_size: 200 }).then((r) => setExpenses(r.data || [])).catch(() => setExpenses([]));
+    (async () => {
+      const all = [];
+      for (let page = 1; page <= 50; page += 1) {
+        const r = await api.expenses.list({ page, page_size: 200 });
+        all.push(...(r.data || []));
+        if (!r.meta?.has_next) break;
+      }
+      return all;
+    })().then(setExpenses).catch(() => setExpenses([]));
   }, []);
   const data = useMemo(
     () => ({ bookings, payments, plots, commissions: liveCommissions ?? [], expenses, agents }),

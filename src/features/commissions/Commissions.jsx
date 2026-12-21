@@ -110,6 +110,7 @@ export const toRow = (c, bookingById) => {
     c.booking_id ?? null, c.received_on || c.created_at || '', Number(c.rate), Number(c.deal_value), Number(c.gross_amount),
     c.is_override ? (c.source_agent_name || 'a sub-agent') : '',
     c.payment_id ?? null, c.application_id ?? null, c.agent_id ?? null,
+    c.tds_amount != null ? Number(c.tds_amount) : null, c.net_amount != null ? Number(c.net_amount) : null,
   ];
 };
 
